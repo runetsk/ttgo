@@ -224,7 +224,7 @@ export default function AnalyticsDashboard() {
             {/* P1: Summary (expanded) — T014 */}
             <CollapsibleSection
                 title="Executive Summary"
-                description="High-level overview of total runs, pass/fail/skip counts, and overall passing rate for the selected date range."
+                description="Summary and trend exclude imported property explorations and direct replays. Review those separately in the library."
                 defaultExpanded={true}
             >
                 {p1Loading ? (

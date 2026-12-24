@@ -203,8 +203,9 @@ type JiraTicketChild struct {
 
 // LinkedTC is a lightweight reference to a test case inside a matrix row.
 type LinkedTC struct {
-	TestCaseID   string `json:"test_case_id"`
-	TestCaseName string `json:"test_case_name"`
+	Signal       *PropertySignal `json:"property_signal,omitempty"`
+	TestCaseID   string          `json:"test_case_id"`
+	TestCaseName string          `json:"test_case_name"`
 }
 
 // MatrixRow represents one requirement and all its linked test cases as shown

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localRangeToUTC, buildTestPageParams } from './testQuery.js';
+import { localRangeToUTC, buildTestPageParams, orderedMatchingIds } from './testQuery.js';
 
 test('localRangeToUTC maps a day range to [localMidnight(from), localMidnight(to+1))', () => {
     const r = localRangeToUTC({ from: '2026-06-15', to: '2026-06-17' });
@@ -63,4 +63,12 @@ test('buildTestPageParams defaults sort to name asc and omits empty search', () 
     assert.equal(p.sort, 'name');
     assert.equal(p.dir, 'asc');
     assert.equal('category_ids' in p, false);
+});
+
+
+test('select all retains existing match order and appends only new matches', () => {
+    const selected = ['z', 'removed', 'c'];
+    assert.deepEqual(orderedMatchingIds(selected, ['a', 'b', 'c', 'z']), ['z', 'c', 'a', 'b']);
+    assert.deepEqual(orderedMatchingIds(selected, []), []);
+    assert.deepEqual(selected, ['z', 'removed', 'c']);
 });

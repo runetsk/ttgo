@@ -69,7 +69,7 @@ func (h *Handler) GetTests(w http.ResponseWriter, r *http.Request) {
 // @Param        dir          query  string  false  "asc or desc"
 // @Param        limit        query  int     false  "Page size (1-200, default 50)"
 // @Param        offset       query  int     false  "Row offset (default 0)"
-// @Success      200  {object}  object{tests=[]models.TestCase,total=int,limit=int,offset=int}
+// @Success      200  {object}  object{tests=[]models.TestCase,total=int,limit=int,offset=int,property_authoring=bool}
 // @Failure      400  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
 // @Router       /tests/page [get]
@@ -177,10 +177,11 @@ func (h *Handler) GetTestsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{
-		"tests":  rows,
-		"total":  total,
-		"limit":  limit,
-		"offset": offset,
+		"tests":              rows,
+		"property_authoring": store.PropertyAuthoringEnabled(),
+		"total":              total,
+		"limit":              limit,
+		"offset":             offset,
 	})
 }
 
@@ -229,6 +230,7 @@ func (h *Handler) GetTest(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, err)
 		return
 	}
+	test.PropertyReadOnly = test.Property != nil && !store.PropertyAuthoringEnabled()
 	test.EditToken = models.TestCaseEditToken(test)
 	httpx.JSON(w, http.StatusOK, test)
 }
@@ -239,18 +241,21 @@ func (h *Handler) GetTest(w http.ResponseWriter, r *http.Request) {
 // @Tags         tests
 // @Accept       json
 // @Produce      json
-// @Param        body  body      object{name=string,folder_id=string,description=string,steps=[]models.TestStep,custom_values=[]models.CustomFieldValue}  true  "Test case payload"
+// @Param        body  body      object{kind=string,property=models.PropertyDefinition,name=string,folder_id=string,description=string,steps=[]models.TestStep,custom_values=[]models.CustomFieldValue}  true  "Test case payload"
 // @Success      201  {object}  models.TestCase
 // @Failure      400  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
+// @Failure      403  {object}  map[string]string
 // @Router       /tests [post]
 func (h *Handler) CreateTest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name         string                    `json:"name"`
-		FolderID     string                    `json:"folder_id"`
-		Description  string                    `json:"description"`
-		Steps        []models.TestStep         `json:"steps"`
-		CustomValues []models.CustomFieldValue `json:"custom_values"`
+		Kind         string                     `json:"kind"`
+		Property     *models.PropertyDefinition `json:"property"`
+		Name         string                     `json:"name"`
+		FolderID     string                     `json:"folder_id"`
+		Description  string                     `json:"description"`
+		Steps        []models.TestStep          `json:"steps"`
+		CustomValues []models.CustomFieldValue  `json:"custom_values"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, err)
@@ -281,6 +286,8 @@ func (h *Handler) CreateTest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	test := &models.TestCase{
+		Kind:        req.Kind,
+		Property:    req.Property,
 		Name:        req.Name,
 		FolderID:    req.FolderID,
 		Description: req.Description,
@@ -297,6 +304,9 @@ func (h *Handler) CreateTest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.store.CreateTestCase(test); err != nil {
+		if propertyError(w, err) {
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -383,6 +393,16 @@ func (h *Handler) AssignCategory(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func writeCaseConflict(w http.ResponseWriter, latest *models.TestCase) {
+	latest.PropertyReadOnly = latest.Property != nil && !store.PropertyAuthoringEnabled()
+	latest.EditToken = models.TestCaseEditToken(latest)
+	httpx.JSON(w, http.StatusConflict, map[string]interface{}{
+		"code":  "edit_conflict",
+		"error": "This test case changed since you opened it.",
+		"test":  latest,
+	})
+}
+
 // handleUpdateTest godoc
 // @Summary      Update a test case
 // @Description  Updates an existing test case by ID
@@ -390,20 +410,24 @@ func (h *Handler) AssignCategory(w http.ResponseWriter, r *http.Request) {
 // @Accept       json
 // @Produce      json
 // @Param        id    path      string                                                                                                                                          true  "Test case ID"
-// @Param        body  body      object{name=string,folder_id=string,description=string,steps=[]models.TestStep,custom_values=[]models.CustomFieldValue,categories=[]models.Category}  true  "Test case update payload"
+// @Param        body  body      object{kind=string,property=models.PropertyDefinition,name=string,folder_id=string,description=string,steps=[]models.TestStep,custom_values=[]models.CustomFieldValue,categories=[]models.Category,expected_edit_token=string}  true  "Test case update payload"
 // @Success      200  {object}  models.TestCase
 // @Failure      400  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
+// @Failure      403  {object}  map[string]string
+// @Failure      409  {object}  map[string]interface{}
 // @Router       /tests/{id} [put]
 func (h *Handler) UpdateTest(w http.ResponseWriter, r *http.Request) {
 	testID := r.PathValue("id")
 	var req struct {
-		Name         string                    `json:"name"`
-		FolderID     string                    `json:"folder_id"`
-		Description  *string                   `json:"description"`
-		Steps        []models.TestStep         `json:"steps"`
-		CustomValues []models.CustomFieldValue `json:"custom_values"`
-		Categories   []models.Category         `json:"categories"`
+		Kind         string                     `json:"kind"`
+		Property     *models.PropertyDefinition `json:"property"`
+		Name         string                     `json:"name"`
+		FolderID     string                     `json:"folder_id"`
+		Description  *string                    `json:"description"`
+		Steps        []models.TestStep          `json:"steps"`
+		CustomValues []models.CustomFieldValue  `json:"custom_values"`
+		Categories   []models.Category          `json:"categories"`
 		// Optional optimistic-concurrency token from the first-party editor. When
 		// present, the save is rejected with 409 if the record changed since it was
 		// loaded. Absent (API/CLI writers) means no conflict protection.
@@ -434,6 +458,8 @@ func (h *Handler) UpdateTest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	test := &models.TestCase{
+		Kind:     req.Kind,
+		Property: req.Property,
 		ID:       testID,
 		Name:     req.Name,
 		FolderID: req.FolderID,
@@ -465,13 +491,10 @@ func (h *Handler) UpdateTest(w http.ResponseWriter, r *http.Request) {
 
 	latest, err := h.store.PatchTestCaseChecked(test, req.Description, req.ExpectedEditToken)
 	switch {
+	case propertyError(w, err):
+		return
 	case errors.Is(err, store.ErrEditConflict):
-		latest.EditToken = models.TestCaseEditToken(latest)
-		httpx.JSON(w, http.StatusConflict, map[string]interface{}{
-			"code":  "edit_conflict",
-			"error": "This test case changed since you opened it.",
-			"test":  latest,
-		})
+		writeCaseConflict(w, latest)
 		return
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpx.JSON(w, http.StatusNotFound, map[string]string{"code": "not_found", "error": "test case not found"})
@@ -484,6 +507,7 @@ func (h *Handler) UpdateTest(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, err)
 		return
 	}
+	test.PropertyReadOnly = test.Property != nil && !store.PropertyAuthoringEnabled()
 	test.EditToken = models.TestCaseEditToken(test)
 	httpx.JSON(w, http.StatusOK, test)
 }
@@ -519,7 +543,7 @@ func (h *Handler) ExportTests(w http.ResponseWriter, r *http.Request) {
 
 	// Build a set of requested fields for fast lookup.
 	validFields := map[string]bool{
-		"name": true, "description": true, "steps": true,
+		"name": true, "description": true, "steps": true, "property": true, "kind": true,
 		"categories": true, "custom_values": true, "linked_requirements": true,
 	}
 	fieldSet := make(map[string]bool, len(req.Fields))
@@ -558,6 +582,12 @@ func (h *Handler) ExportTests(w http.ResponseWriter, r *http.Request) {
 	for _, tc := range tests {
 		obj := map[string]interface{}{"id": tc.ID}
 
+		if fieldSet["kind"] || fieldSet["property"] {
+			obj["kind"] = tc.Kind
+		}
+		if fieldSet["property"] && tc.Property != nil {
+			obj["property"] = tc.Property
+		}
 		if fieldSet["name"] {
 			obj["name"] = tc.Name
 		}

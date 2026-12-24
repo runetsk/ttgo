@@ -210,6 +210,84 @@ The same commands run headless in CI (e.g. `claude -p "<prompt>"`), so the loop 
 
 **Make the skill yours.** The skill is plain Markdown in your repo — nothing is baked into TTGO. Ask your agent to extend it for the way your team works: add your smoke-run recipe, your defect-triage conventions, a release-readiness check, or a CI entrypoint, then commit it. As the `ttgo` CLI grows, tell your agent to refresh the skill to match.
 
+### Property definitions (opt-in)
+
+[Property testing guide](docs/property-based-testing/README.md) · [QA and engineering pilot](docs/property-based-testing/pilot/START-HERE.md) · [Two-minute demo](docs/property-based-testing/TTGO-30-vs-41.mp4)
+
+Set `TTGO_PROPERTY_AUTHORING=true` on the backend and restart it. In one library folder, choose **New property**. Start blank or select **Event credit** or **Integer round trip**. Describe the rule, valid inputs, starting state and independent expectation. Optional goals count accepted trials that meet a specific condition. Use unique lowercase keys and positive integer minima. Save, then open **Engineering binding** and copy the JSON into the service repository.
+
+One case represents a rule across many inputs. An example case still uses steps. The kind is fixed at creation. Renaming or moving a case preserves its UUID. **Copy** starts a new case with the saved definition. History and JSON export include both revisions. Turning off authoring keeps existing definitions, bindings and history readable. The service owns the executable tests. The service runs the property. Only the separate report endpoint can supply automated evidence. Manual passes stay in run history.
+
+For a batch, select the property rows in the library and choose **Property bindings**. Review the names, UUIDs, rules and goals. **Download bindings** saves `property-bindings.json` in selection order. **Select all matching** keeps checked cases first and adds the remaining matches in ID order. Above 500 matches, the button offers the first 500 by ID. If a checked case falls outside that group, the selection stays unchanged. Narrow the filters to include all the cases you need. The download includes only saved bindings. If a binding changed while the dialog was open, review the new values before downloading again. Remove any example cases from the selection.
+
+To check the service repository’s copy, select the same cases, choose the JSON file under **Compare a binding file** and click **Check file**. A single object or an array with one binding per selected case is accepted. TTGO compares by case ID and flags a file order that differs from the selection. For valid JSON, entry errors count from 1. TTGO looks up the exact revision pair for each case and checks the file’s goal keys against that revision. Review historical rules, goal changes and code reference differences separately. A different goal key order gets a separate notice. The pilot verifier requires the original order. If you edit the file on disk, choose **Clear file** and select it again. The check sends only case and revision IDs from the file. It cannot confirm that the service code implements the rule.
+
+The binding carries `case_id`, `rule_revision`, `goal_revision`, `goal_keys` and an optional `code_reference`. A read-scoped client can POST an array of 1–500 bindings to `/api/tests/resolve-properties`. Lookup uses the case ID and both revisions. Each response includes `case_name`, the pinned `property` and separate `historical_rule` and `historical_goals` flags, in request order. For a historical pair, `current_property` gives the current definition in the same database snapshot. For a current pair, `property` already contains the current definition, including its latest code reference. Unknown revision pairs return 400 with the zero-based binding index and case ID. No run or result is created.
+
+For `PUT /api/tests/{id}`, omit `property` to keep the definition. Supplying a definition replaces it in full. Include all goals and the code reference you want to retain. Omitting goals inside that object clears them. To detect concurrent changes, take `edit_token` from the current case and send it as `expected_edit_token` in the JSON body of the update or `POST /api/tests/{id}/versions/{vid}/restore`. A stale token returns 409 with the latest case and makes no change. Legacy callers that omit the token still write unconditionally.
+
+To exercise the pilot against a disposable stack with authoring enabled, run `TTGO_PROPERTY_AUTHORING=true npm run test:e2e -- property.spec.js` from `frontend/` with `TTGO_E2E_BASE_URL` pointing at that stack. The explicit flag makes the suite fail if the backend has authoring disabled.
+
+To identify the executable parts in CI, create a trusted manifest beside the service's npm lockfile. For example, a project with three separate modules might use this `property-manifest.json` file.
+
+```json
+{
+  "check": { "files": ["checks.js", "assertions.js"] },
+  "setup": { "files": ["setup.js"] },
+  "generator": {
+    "files": ["generators.js"],
+    "dependencies": ["node_modules/fast-check", "node_modules/pure-rand"]
+  }
+}
+```
+
+Run `node frontend/e2e/reporters/property-identity.js /path/to/property-manifest.json` from the TTGO checkout with Node 22+. The helper prints separate SHA-256 identities for the three roles. Paths are relative to the manifest. Include shared helpers in every role that uses them and list relevant direct and transitive packages by their exact paths in `package-lock.json`. Keep the implementation under test out of these lists. Missing files and unpinned packages fail the command. Review the lists when imports change because the helper cannot detect omissions.
+
+#### Check the service copy in CI
+
+Use the read-only check as a separate step in a trusted job. Configure `TTGO_SERVER_URL` with the TTGO server root and `TTGO_API_TOKEN` with a read-scoped token from the CI secret store. Use HTTPS outside loopback. From the TTGO checkout, run
+
+```sh
+node frontend/e2e/reporters/property-check.js /path/to/property-bindings.json /path/to/property-manifest.json
+```
+
+The binding file accepts one copied object or a downloaded array of up to 500 cases. The optional manifest described above adds check, setup and generator identities to the output. Add a top-level `case_ids` array of expected UUIDs in the reviewed order to detect missing, substituted or reordered cases. Without it the tool checks only the supplied cases and returns `order_checked: false`. Compare the reported identities with your reviewed values separately.
+
+| Exit | JSON status | Next step |
+| --- | --- | --- |
+| 0 | `current` | The bindings matched at lookup time. Run the service tests and examine coverage. |
+| 1 | `review` | Inspect historical rules or goals, file order, goal key order and code references. Confirm the change with QA before replacing the service file. |
+| 2 | `error` | Check the file, manifest, server and read access. An unknown revision pair cannot be confirmed. |
+
+The command sends only case and revision IDs. Standard output includes the pinned revisions, issue codes and goal minima, with current minima beside historical ones. Errors go to standard error. The command never runs code references or uploads results. Keep the original test job verdict independent. A goal minimum of 100 means 100 qualifying trials, even when a single trial contains several matching events.
+
+#### Measure added CI time
+
+Run the baseline job and a variant including the property checks and report generation on the same commit, runner type and cache state. Alternate which runs first and repeat. Capture each job's full elapsed time, including setup. The binding helper's `elapsed_ms` covers only its own work. Keep the job links and all failures for review.
+
+Save successful pairs in `paired-jobs.json`. Replace these illustrative numbers and IDs with actual job data.
+
+```json
+[
+  {
+    "baseline":  {"id":"job-301","commit":"abc123","runner":"linux-x64","cache":"warm","status":"success","wall_ms":24500},
+    "candidate": {"id":"job-302","commit":"abc123","runner":"linux-x64","cache":"warm","status":"success","wall_ms":26200}
+  }
+]
+```
+
+Run `node frontend/e2e/reporters/property-cost.js paired-jobs.json`. It reports each candidate minus its baseline and the minimum, median and maximum differences. Mismatched environments, reused IDs and unsuccessful jobs invalidate the comparison. The service owner still needs to confirm what changed between jobs and agree on a budget.
+
+#### Property evidence and replay (opt-in)
+
+A green exploration can miss a known bug. For instance, an event counter might pay 3¢ for `[0,1,0]` and still pass 30 trials that contain no separated retries. TTGO keeps the original failure open alongside the latest sample and its measured goals.
+
+Set `TTGO_PROPERTY_REPORTS=true` on the backend to accept trusted service reports through `POST /api/runs/property-reports`. The [QA and engineering walkthrough](scripts/property-ci/README.md) covers both starter checks, the report schema, direct replay, review and removal. The isolated job uses fast-check. In Settings create a write token with **Property report source** set to `ttgo-starters` for this job. Older unassigned tokens cannot upload reports. A source assignment restricts the token to publishing and property lookups. Use a separate reviewer session. After running A, run `node scripts/property-ci/job.js bindings.json A --missed-goal` to reproduce the green sample with a missed goal. Ordinary TTGO builds require no new testing framework.
+
+Open the saved property or expand an imported result to review **Automated evidence**. Check the latest exploration by source and environment, then review **Known failures** separately. Each verification needs a passing direct replay on a named build and a signed-in reviewer's reason. Traceability and linked requirements show the latest results per source and environment, goal gaps and unresolved findings, including those from prior rules. A duplicate link groups failures and leaves each input awaiting a decision. A mistaken decision can be reopened with a reason. Generic pass-rate totals exclude imported explorations and replays. Their completion webhooks carry `property_report` and `review_evidence` flags. Authenticated readers can inspect approved synthetic examples. Use a trusted instance and keep real user data out of reports and audit text.
+
+Disabling uploads preserves history. Admins preview affected reports and replays before withdrawal and record a reason. TTGO preserves the remaining occurrences, marks a finding withdrawn when no input remains and reapplies withdrawals during in-app restore. Older backups and copies in CI must be handled separately. To run the isolated browser tests use `TTGO_PROPERTY_AUTHORING=true TTGO_PROPERTY_REPORTS=true npm run test:e2e -- test_cases/property` from `frontend/` against a disposable backend with both flags enabled.
+
 **E2E result reporting (dogfooding)**
 
 The Playwright e2e suite can push its own results into a running TTGO instance as
@@ -248,6 +326,8 @@ The backend is configured via environment variables (or a `.env` file in the `ba
 | `ADMIN_PASSWORD` | — | Optional. Password for the seeded admin account (see `ADMIN_EMAIL`) |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed CORS origin |
 | `LISTEN_ADDR` | `:8080` | Address the server listens on |
+| `TTGO_PROPERTY_REPORTS` | `false` | Accept property evidence and allow signed-in finding reviews. |
+| `TTGO_PROPERTY_AUTHORING` | `false` | Set to `true` to create, edit and restore property definitions. |
 | `TTGO_ENCRYPTION_KEY` | — | Optional. At-rest encryption key for stored secrets (LLM/integration API keys). Auto-generated and persisted beside the database if unset; set a 32-byte value (hex, base64, or a 32-char string) to manage it yourself |
 
 ### Password recovery

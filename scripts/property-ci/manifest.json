@@ -1,0 +1,8 @@
+{
+    "check": { "files": ["adapter.cjs", "checks.cjs", "job.js"] },
+    "setup": { "files": ["setup.cjs"] },
+    "generator": {
+        "files": ["generators.cjs"],
+        "dependencies": ["node_modules/fast-check", "node_modules/pure-rand"]
+    }
+}

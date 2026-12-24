@@ -2,6 +2,7 @@ package tokens
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"ttgo/internal/api/httpx"
@@ -24,15 +25,16 @@ func NewHandler(s *store.Store) *Handler {
 //	@Tags			tokens
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		object{description=string,scope=string}	true	"Token description (required) and scope (read|write)"
+//	@Param			body	body		object{description=string,scope=string,property_source=string}	true	"Token description (required) and scope (read|write)"
 //	@Success		201		{object}	map[string]interface{}
 //	@Failure		400		{object}	map[string]string
 //	@Failure		500		{object}	map[string]string
 //	@Router			/tokens [post]
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Description string `json:"description"`
-		Scope       string `json:"scope"`
+		Description    string `json:"description"`
+		Scope          string `json:"scope"`
+		PropertySource string `json:"property_source"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, err)
@@ -51,7 +53,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, rawToken, err := h.store.CreateToken(req.Description, req.Scope, nil)
+	token, rawToken, err := h.store.CreateSourceToken(req.Description, req.Scope, nil, req.PropertySource)
+	if errors.Is(err, store.ErrReportInvalid) {
+		httpx.Error(w, 400, err)
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "failed to create token", "error", err)
 		httpx.Error(w, http.StatusInternalServerError, err)
@@ -59,11 +65,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{
-		"id":          token.ID,
-		"token":       rawToken, // shown once only
-		"description": token.Description,
-		"scope":       token.Scope,
-		"created_at":  token.CreatedAt,
+		"id":              token.ID,
+		"token":           rawToken, // shown once only
+		"description":     token.Description,
+		"scope":           token.Scope,
+		"property_source": token.PropertySource,
+		"created_at":      token.CreatedAt,
 	})
 }
 

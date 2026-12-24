@@ -31,7 +31,9 @@ test.describe('Test Steps Management', () => {
         await expect.poll(async () => (await handle.boundingBox()).y).toBeGreaterThan(before.y);
         await page.mouse.up();
         await expect(testCaseDetailPage.stepActionDisplay(0)).toContainText('Second');
-        await testCaseDetailPage.save();
+        // dnd-kit captures document clicks for 50 ms after a drop. Release
+        // the Save button after that window so the click reaches the editor.
+        await page.getByTestId('save-test-case-button').click({ delay: 80 });
         await expect(testCaseDetailPage.nameInput).not.toBeVisible();
         await testCaseDetailPage.open(tc.id);
         await expect(testCaseDetailPage.stepActionDisplay(0)).toContainText('Second');

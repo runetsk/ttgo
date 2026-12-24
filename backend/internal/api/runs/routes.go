@@ -7,6 +7,13 @@ import (
 )
 
 func Mount(api *routegroup.Bundle, h *Handler, requireAuth routing.AuthMiddleware) {
+	api.HandleFunc("POST /runs/property-reports", requireAuth("write", h.ImportPropertyReport))
+	api.HandleFunc("GET /property-history/{id}", requireAuth("read", h.PropertyHistory))
+	api.HandleFunc("POST /property-results/{id}/retire", requireAuth("write", h.RetirePropertyScope))
+	api.HandleFunc("GET /property-results/{id}", requireAuth("read", h.PropertyResult))
+	api.HandleFunc("POST /property-findings/{id}/decisions", requireAuth("write", h.ReviewPropertyFinding))
+	api.HandleFunc("GET /property-reports/{id}/impact", requireAuth("read", h.PropertyRemovalImpact))
+	api.HandleFunc("POST /property-reports/{id}/remove", requireAuth("write", h.RemovePropertyReport))
 	api.HandleFunc("GET /runs", requireAuth("read", h.GetTestRuns))
 	api.HandleFunc("POST /runs", requireAuth("write", h.CreateTestRun))
 	api.HandleFunc("GET /runs/{id}", requireAuth("read", h.GetTestRun))

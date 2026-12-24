@@ -40,12 +40,15 @@ func (Category) TableName() string { return "suites" }
 
 // TestCase represents a specific test scenario.
 type TestCase struct {
-	ID          string    `json:"id" db:"id" gorm:"primaryKey"`
-	FolderID    string    `json:"folder_id" db:"folder_id" gorm:"index"`
-	Name        string    `json:"name" db:"name"`
-	Description string    `json:"description,omitempty" db:"description"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at" db:"updated_at"`
+	Kind             string              `json:"kind" gorm:"not null;default:example" enums:"example,property"`
+	Property         *PropertyDefinition `json:"property,omitempty" gorm:"serializer:json;type:text"`
+	PropertyReadOnly bool                `json:"property_read_only,omitempty" gorm:"-"`
+	ID               string              `json:"id" db:"id" gorm:"primaryKey"`
+	FolderID         string              `json:"folder_id" db:"folder_id" gorm:"index"`
+	Name             string              `json:"name" db:"name"`
+	Description      string              `json:"description,omitempty" db:"description"`
+	CreatedAt        time.Time           `json:"created_at" db:"created_at"`
+	UpdatedAt        time.Time           `json:"updated_at" db:"updated_at"`
 
 	// Set true when the test case has at least one linked defect and every one of them is
 	// fixed-or-closed, i.e. the test is ready to be retested. "fixed" counts as resolved
@@ -251,14 +254,15 @@ type RunFolder struct {
 
 // TestRun represents a snapshot execution of a Test Category (or an empty run).
 type TestRun struct {
-	ID          string          `json:"id"            gorm:"primaryKey"`
-	Name        string          `json:"name"`
-	CategoryID  *string         `json:"category_id"      gorm:"index"` // nullable — empty runs have no category
-	RunFolderID *string         `json:"run_folder_id" gorm:"index"`    // nullable FK to RunFolder
-	AssigneeID  *string         `json:"assignee_id" gorm:"index"`      // nullable, app-validated ref to users.id
-	Status      ExecutionStatus `json:"status"`                        // PENDING, RUNNING, PASS, FAIL, SKIP, ERROR
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
+	PropertyReport bool            `json:"property_report,omitempty" gorm:"->;-:migration"`
+	ID             string          `json:"id"            gorm:"primaryKey"`
+	Name           string          `json:"name"`
+	CategoryID     *string         `json:"category_id"      gorm:"index"` // nullable — empty runs have no category
+	RunFolderID    *string         `json:"run_folder_id" gorm:"index"`    // nullable FK to RunFolder
+	AssigneeID     *string         `json:"assignee_id" gorm:"index"`      // nullable, app-validated ref to users.id
+	Status         ExecutionStatus `json:"status"`                        // PENDING, RUNNING, PASS, FAIL, SKIP, ERROR
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 
 	// Computed aggregate fields (not persisted, populated by GetTestRuns list query)
 	TotalResults   int `json:"total_results" gorm:"-"`
@@ -293,6 +297,7 @@ type TestRun struct {
 
 // RunResult represents the result of a single test case within a Test Run.
 type RunResult struct {
+	PropertyReport   bool            `json:"property_report,omitempty" gorm:"-"`
 	ID               string          `json:"id" gorm:"primaryKey"`
 	TestRunID        string          `json:"test_run_id" gorm:"index"`
 	TestCaseID       *string         `json:"test_case_id"` // Nullable if test case is deleted; covered by idx_run_results_case_time

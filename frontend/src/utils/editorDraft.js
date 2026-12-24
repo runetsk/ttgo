@@ -20,6 +20,9 @@ export function testCaseSnapshot(state = {}) {
     const customValues = Array.isArray(state.customValues) ? state.customValues : [];
     return {
         name: state.name ?? '',
+        ...(state.property && {
+            property: { ...state.property, code_reference: state.property.code_reference ?? '' },
+        }),
         description: state.description ?? '',
         // Position is the only step identity that matters to the editor; id and
         // order_index are volatile (new steps have none), so exclude them.

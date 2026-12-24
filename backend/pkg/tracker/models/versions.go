@@ -18,6 +18,8 @@ type TestCaseVersion struct {
 // VersionSnapshot is the Go representation of the JSON stored in TestCaseVersion.Snapshot.
 // It is used for serialization/deserialization only — not persisted as its own table.
 type VersionSnapshot struct {
+	Kind         string               `json:"kind"`
+	Property     *PropertyDefinition  `json:"property,omitempty"`
 	Name         string               `json:"name"`
 	Description  string               `json:"description"`
 	Steps        []VersionStep        `json:"steps"`

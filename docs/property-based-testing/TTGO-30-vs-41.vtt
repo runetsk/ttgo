@@ -1,0 +1,67 @@
+WEBVTT
+
+00:00:00.300 --> 00:00:05.000
+Thirty wallet tests passed. Eleven trials later, the same code paid a reward twice.
+
+00:00:05.300 --> 00:00:09.600
+Would you sign off? Let's see what those thirty tests missed.
+
+00:00:09.900 --> 00:00:15.200
+In this simulation, each reward earns one cent. A provider can send the same reward again.
+
+00:00:15.500 --> 00:00:21.000
+Here's the smallest pattern. Reward two arrives, then zero, then two again.
+
+00:00:21.300 --> 00:00:26.500
+Version A only remembers the last ID. It pays three cents instead of two.
+
+00:00:26.800 --> 00:00:32.000
+fast-check can find, simplify, and replay that failure. So why use TTGO?
+
+00:00:32.300 --> 00:00:37.500
+Without a shared record, who's checked the fix, and which inputs did they actually try?
+
+00:00:37.800 --> 00:00:42.500
+TTGO keeps the rule, test results, and QA decision together.
+
+00:00:42.800 --> 00:00:48.100
+QA picks the event credit starter and asks for immediate and delayed retries.
+
+00:00:48.400 --> 00:00:53.500
+Engineering connects that saved rule to a test. We check each credit and the total.
+
+00:00:53.800 --> 00:00:59.500
+The test runs in our project. The job sends the results back to TTGO.
+
+00:01:00.150 --> 00:01:05.000
+We deliberately chose a seed whose first thirty trials miss delayed retries.
+
+00:01:05.300 --> 00:01:10.300
+All thirty pass. But QA can see the missed goal, right here.
+
+00:01:10.600 --> 00:01:15.900
+Keep the code and seed. Run the same thirty inputs, then keep going.
+
+00:01:16.150 --> 00:01:21.500
+Trial forty-one fails. fast-check reduces seven deliveries to two, zero, two.
+
+00:01:21.800 --> 00:01:26.800
+Run just the first thirty again. Green. The failure stays open in TTGO.
+
+00:01:27.100 --> 00:01:31.300
+Version B remembers every reward it pays. That's enough for this simulation.
+
+00:01:31.550 --> 00:01:36.250
+A real wallet must save the ID and the credit together, even across restarts.
+
+00:01:36.550 --> 00:01:41.700
+The developer replays the saved input on B. One cent per reward. Two cents total.
+
+00:01:42.000 --> 00:01:47.400
+A thousand separate trials pass. A hundred and two include a delayed retry.
+
+00:01:47.700 --> 00:01:53.300
+QA checks the replay, selects version B, and records why this fix is verified.
+
+00:01:53.600 --> 00:01:59.450
+Developers get the exact failing case. QA gets the evidence behind the decision.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
+import { Routes, Route, Outlet, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
+import { useLibraryGuards } from './hooks/useUnsavedGuard'
 import { getFolder } from './api'
 import { useAbortController } from './hooks/useAbortController'
 import { ToastProvider } from './components/Toast'
@@ -197,15 +198,17 @@ function App() {
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/" element={<Navigate to="/library" replace />} />
-              <Route path="/library" element={<HomeViewWrapper onLoad={handleHomeLoad} selectedFolders={selectedFolders} />} />
-              <Route path="/library/folders/:folderId" element={<FolderViewWrapper onFolderLoad={handleFolderLoad} />} />
-              <Route path="/library/folders/:folderId/tests/:testId" element={<FolderWithTestPaneWrapper onFolderLoad={handleFolderLoad} />} />
+              <Route element={<LibraryGuard />}>
+                <Route path="/library" element={<HomeViewWrapper onLoad={handleHomeLoad} selectedFolders={selectedFolders} />} />
+                <Route path="/library/folders/:folderId" element={<FolderViewWrapper onFolderLoad={handleFolderLoad} />} />
+                <Route path="/library/folders/:folderId/tests/:testId" element={<FolderWithTestPaneWrapper onFolderLoad={handleFolderLoad} />} />
+                <Route path="/library/tests/:testId" element={<TestCaseDetailWrapper onFolderLoad={handleFolderLoad} />} />
+              </Route>
               <Route path="/runs" element={<TestRunListPage selectedFolderId={null} onRunsLoaded={setRunRuns} runListKey={runListKey} />} />
               <Route path="/runs/folders/:runFolderId" element={<RunFolderViewWrapper onRunsLoaded={setRunRuns} runListKey={runListKey} />} />
               <Route path="/runs/run/:runId" element={<TestRunDetailPage />} />
               <Route path="/runs/run/:runId/execute" element={<RunExecutePage />} />
               <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/library/tests/:testId" element={<TestCaseDetailWrapper onFolderLoad={handleFolderLoad} />} />
               <Route element={<QualityLayout />}>
                 <Route path="/requirements" element={<RequirementsPage />} />
                 <Route path="/requirements/:reqId" element={<RequirementDetailPage />} />
@@ -262,6 +265,11 @@ function AIGenerateRoute() {
   const { aiFeaturesEnabled } = useAIGeneration();
   if (!aiFeaturesEnabled) return <AIDisabledNotice />;
   return <AIGeneratePage />;
+}
+
+function LibraryGuard() {
+  const drafts = useLibraryGuards()
+  return <Outlet context={drafts} />
 }
 
 function HomeViewWrapper({ onLoad, selectedFolders }) {
@@ -338,6 +346,7 @@ function FolderWithTestPaneWrapper({ onFolderLoad }) {
   const [folderError, setFolderError] = useState(false);
   const getSignal = useAbortController();
 
+  const [gridRevision, setGridRevision] = useState(0);
   const [paneWidth, setPaneWidth] = useState(() => {
     const saved = parseInt(localStorage.getItem('detailPaneWidth'), 10);
     return Number.isFinite(saved) ? saved : 480;
@@ -393,8 +402,10 @@ function FolderWithTestPaneWrapper({ onFolderLoad }) {
     });
   }, [folderId, onFolderLoad, getSignal]);
 
-  const handlePaneClose = useCallback(() => {
-    navigate(`/library/folders/${folderId}`);
+  const handlePaneClose = useCallback((currentFolder, originalFolder) => {
+    // A parent grid includes descendants. Keep that context unless the case moved.
+    const moved = currentFolder && originalFolder && currentFolder !== originalFolder;
+    navigate(`/library/folders/${moved ? currentFolder : folderId}`);
   }, [folderId, navigate]);
 
   if (folderError) {
@@ -414,11 +425,13 @@ function FolderWithTestPaneWrapper({ onFolderLoad }) {
           key={folderId}
           selectedFolders={[placeholderFolder]}
           selectedTestId={testId}
+          revision={gridRevision}
         />
       </div>
       <TestCaseDetail
         inlinePane={true}
         onClose={handlePaneClose}
+        onUpdate={() => setGridRevision(n => n + 1)}
         paneWidth={paneWidth}
         onPaneResizeStart={startPaneResize}
       />

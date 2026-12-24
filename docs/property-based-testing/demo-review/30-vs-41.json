@@ -1,0 +1,151 @@
+{
+  "base": "ae97bf629f37ea0b36f74513d6f12519bf209934",
+  "scope": "Local working tree, synthetic wallet, Event credit only",
+  "mp4_sha256": "80f732566c85f9f84270ed1582cd890140933a9df0aeead4ebb6208dab3c83ae",
+  "patterns": {
+    "all": 5295,
+    "badA": 5040,
+    "badB": 0,
+    "shortest": 3
+  },
+  "checks": [
+    "Wallet",
+    "Coverage",
+    "Replay",
+    "Review",
+    "Video"
+  ],
+  "results": [
+    {
+      "mode": "explore",
+      "build": "A",
+      "status": "PASS",
+      "check": "67db43e0361b74915eba505da3df58f6d7794ff754afa98fd5d4239334b86438",
+      "setup": "bdc1b28404087e986cdb0fae1988af0834d95d414d153b132840549077a42907",
+      "generator": "e2e14db4ccca9ff79154ed2a4d5d6d6a187097afcfbb999f66af23b35d69809f",
+      "version": "4.11.0",
+      "exploration": {
+        "budget": 30,
+        "seed": 122,
+        "accepted": 30,
+        "discarded": 0,
+        "shrinks": 0,
+        "goals": {
+          "adjacent": 3,
+          "separated": 0
+        },
+        "interrupted": false
+      }
+    },
+    {
+      "mode": "explore",
+      "build": "A",
+      "status": "FAIL",
+      "check": "67db43e0361b74915eba505da3df58f6d7794ff754afa98fd5d4239334b86438",
+      "setup": "bdc1b28404087e986cdb0fae1988af0834d95d414d153b132840549077a42907",
+      "generator": "e2e14db4ccca9ff79154ed2a4d5d6d6a187097afcfbb999f66af23b35d69809f",
+      "version": "4.11.0",
+      "exploration": {
+        "budget": 41,
+        "seed": 122,
+        "accepted": 41,
+        "discarded": 0,
+        "shrinks": 4,
+        "goals": {
+          "adjacent": 5,
+          "separated": 1
+        },
+        "interrupted": false,
+        "path": "40:6:5:4:4",
+        "reduction": "complete"
+      },
+      "example": {
+        "kind": "credit",
+        "input": [
+          2,
+          0,
+          2
+        ],
+        "expected": 2,
+        "actual": 3
+      }
+    },
+    {
+      "mode": "explore",
+      "build": "A",
+      "status": "PASS",
+      "check": "67db43e0361b74915eba505da3df58f6d7794ff754afa98fd5d4239334b86438",
+      "setup": "bdc1b28404087e986cdb0fae1988af0834d95d414d153b132840549077a42907",
+      "generator": "e2e14db4ccca9ff79154ed2a4d5d6d6a187097afcfbb999f66af23b35d69809f",
+      "version": "4.11.0",
+      "exploration": {
+        "budget": 30,
+        "seed": 122,
+        "accepted": 30,
+        "discarded": 0,
+        "shrinks": 0,
+        "goals": {
+          "adjacent": 3,
+          "separated": 0
+        },
+        "interrupted": false
+      }
+    },
+    {
+      "mode": "replay",
+      "build": "B",
+      "status": "PASS",
+      "check": "67db43e0361b74915eba505da3df58f6d7794ff754afa98fd5d4239334b86438",
+      "setup": "bdc1b28404087e986cdb0fae1988af0834d95d414d153b132840549077a42907",
+      "generator": "e2e14db4ccca9ff79154ed2a4d5d6d6a187097afcfbb999f66af23b35d69809f",
+      "version": "4.11.0",
+      "example": {
+        "kind": "credit",
+        "input": [
+          2,
+          0,
+          2
+        ],
+        "expected": 2,
+        "actual": 2
+      },
+      "executions": 1
+    },
+    {
+      "mode": "explore",
+      "build": "B",
+      "status": "PASS",
+      "check": "67db43e0361b74915eba505da3df58f6d7794ff754afa98fd5d4239334b86438",
+      "setup": "bdc1b28404087e986cdb0fae1988af0834d95d414d153b132840549077a42907",
+      "generator": "e2e14db4ccca9ff79154ed2a4d5d6d6a187097afcfbb999f66af23b35d69809f",
+      "version": "4.11.0",
+      "exploration": {
+        "budget": 1000,
+        "seed": 211,
+        "accepted": 1000,
+        "discarded": 0,
+        "shrinks": 0,
+        "goals": {
+          "adjacent": 63,
+          "separated": 102
+        },
+        "interrupted": false
+      }
+    }
+  ],
+  "finding_states": {
+    "short": [],
+    "a": [
+      "open"
+    ],
+    "green": [
+      "open"
+    ],
+    "b": [
+      "open"
+    ],
+    "final": [
+      "verified"
+    ]
+  }
+}

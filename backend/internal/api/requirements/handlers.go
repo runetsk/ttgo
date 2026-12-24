@@ -218,8 +218,8 @@ func (h *Handler) UpdateRequirement(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrEditConflict):
 		latest.EditToken = models.RequirementEditToken(latest)
 		httpx.JSON(w, http.StatusConflict, map[string]interface{}{
-			"code":  "edit_conflict",
-			"error": "This requirement changed since you opened it.",
+			"code":        "edit_conflict",
+			"error":       "This requirement changed since you opened it.",
 			"requirement": latest,
 		})
 		return

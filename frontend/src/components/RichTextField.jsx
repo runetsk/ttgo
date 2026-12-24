@@ -72,7 +72,7 @@ export default function RichTextField({ value, onChange, placeholder, readOnly =
     if (!editor || isEditing) return
     const incoming = value ?? ''
     if (incoming !== lastEmittedRef.current) {
-      editor.commands.setContent(incoming, false)
+      editor.commands.setContent(incoming, { emitUpdate: false })
       lastEmittedRef.current = incoming
     }
   }, [value, editor, isEditing])
@@ -82,7 +82,7 @@ export default function RichTextField({ value, onChange, placeholder, readOnly =
     if (readOnly || isEditing || !editor) return
     // Sync the latest parent value into the editor before showing it.
     const incoming = value ?? ''
-    editor.commands.setContent(incoming, false)
+    editor.commands.setContent(incoming, { emitUpdate: false })
     lastEmittedRef.current = incoming
     setIsEditing(true)
     // Focus after React re-render puts the editor into view.

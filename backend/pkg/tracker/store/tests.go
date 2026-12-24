@@ -24,6 +24,12 @@ func (s *Store) CreateTestCase(test *models.TestCase) error {
 }
 
 func (s *Store) createTestCaseTx(tx *gorm.DB, test *models.TestCase) error {
+	if err := test.NormalizeDefinition(); err != nil {
+		return err
+	}
+	if test.Kind == models.KindProperty && !PropertyAuthoringEnabled() {
+		return ErrPropertyReadOnly
+	}
 	if test.ID == "" {
 		test.ID = uuid.New().String()
 	}
@@ -74,6 +80,23 @@ func (s *Store) PatchTestCase(test *models.TestCase, description *string) error 
 	})
 }
 
+// checkCaseToken runs in the same transaction as a save or restore. Legacy
+// clients without a token keep the original unconditional write behavior.
+func checkCaseToken(tx *gorm.DB, id, token string) (*models.TestCase, error) {
+	if token == "" {
+		return nil, nil
+	}
+	var current models.TestCase
+	if err := tx.Preload("Steps").Preload("Categories").Preload("CustomValues").
+		First(&current, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	if models.TestCaseEditToken(&current) != token {
+		return &current, ErrEditConflict
+	}
+	return nil, nil
+}
+
 // PatchTestCaseChecked applies the patch only when expectedToken matches the
 // token of the current persisted editable content (optimistic concurrency for
 // the first-party editor). An empty expectedToken skips the check, preserving the
@@ -91,16 +114,10 @@ func (s *Store) PatchTestCaseChecked(test *models.TestCase, description *string,
 	run := func() error {
 		latest = nil
 		return s.db.Transaction(func(tx *gorm.DB) error {
-			if expectedToken != "" {
-				var current models.TestCase
-				if err := tx.Preload("Steps").Preload("Categories").Preload("CustomValues").
-					First(&current, "id = ?", test.ID).Error; err != nil {
-					return err
-				}
-				if models.TestCaseEditToken(&current) != expectedToken {
-					latest = &current
-					return ErrEditConflict
-				}
+			var err error
+			latest, err = checkCaseToken(tx, test.ID, expectedToken)
+			if err != nil {
+				return err
 			}
 			return s.updateTestCaseTx(tx, test, description)
 		})
@@ -114,6 +131,11 @@ func (s *Store) PatchTestCaseChecked(test *models.TestCase, description *string,
 
 func (s *Store) updateTestCaseTx(tx *gorm.DB, test *models.TestCase, description *string) error {
 	updates := map[string]interface{}{}
+	if test.Kind != "" || test.Property != nil || len(test.Steps) != 0 {
+		if err := patchDefinition(tx, test, updates, false); err != nil {
+			return err
+		}
+	}
 	if description != nil {
 		updates["description"] = *description
 	}

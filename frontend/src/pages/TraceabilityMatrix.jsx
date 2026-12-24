@@ -1,3 +1,5 @@
+import { usePropertyMatrixRefresh } from '../hooks/usePropertyMatrixRefresh';
+import { signalText } from '../utils/propertyEvidence';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { traceability, requirements as reqApi, getTests } from '../api';
@@ -36,6 +38,8 @@ export default function TraceabilityMatrix() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async load result: load() fetches the traceability matrix + test list on mount
     useEffect(() => { load(); }, []);
 
+    const matrixWarning = usePropertyMatrixRefresh(setMatrix);
+
     // Close dropdown on outside click
     useEffect(() => {
         const handler = (e) => {
@@ -64,6 +68,7 @@ export default function TraceabilityMatrix() {
         setRowDropdown(prev => ({ ...prev, [row.requirement_id]: { ...prev[row.requirement_id], saving: true } }));
         reqApi.createLink(row.requirement_id, testCase.id)
             .then(() => {
+                if (testCase.kind === 'property') { load(); return; }
                 setMatrix(prev => {
                     const rows = prev.rows.map(r => {
                         if (r.requirement_id !== row.requirement_id) return r;
@@ -113,7 +118,9 @@ export default function TraceabilityMatrix() {
     if (loading) {
         return <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>Loading traceability matrix…</div>;
     }
-    if (!matrix) return null;
+    if (!matrix) return <div role="alert">
+        Unable to load traceability. <button type="button" onClick={load}>Retry loading traceability</button>
+    </div>;
 
     const { rows, summary } = matrix;
     const pct = summary.percentage ?? 0;
@@ -125,21 +132,22 @@ export default function TraceabilityMatrix() {
             {/* ── Header ── */}
             <div style={{ marginBottom: 20 }}>
                 <h2 style={{ margin: '0 0 4px', fontSize: '1.4rem' }}>Traceability Matrix</h2>
+                {matrixWarning}
                 <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                    Requirements coverage at a glance — see which are covered by test cases and which are gaps.
+                    Review requirement links and unresolved property findings. A link alone gives no execution verdict.
                 </p>
             </div>
 
             {/* ── Coverage summary cards ── */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 12 }}>
                 <SummaryCard label="Total" value={summary.total} color="var(--text-primary)" />
-                <SummaryCard label="Covered" value={summary.covered} color="var(--accent-green, #34d399)" />
+                <SummaryCard label="Linked" value={summary.covered} color="var(--accent-green, #34d399)" />
                 <SummaryCard label="Gaps" value={summary.uncovered} color="var(--accent-red, #f87171)" />
                 <SummaryCard
-                    label="Coverage"
+                    label="Linked share"
                     value={`${pct}%`}
                     color={pctColor}
-                    subtitle={summary.uncovered === 0 ? 'All covered ✓' : `${summary.uncovered} uncovered`}
+                    subtitle={summary.uncovered === 0 ? 'All linked' : `${summary.uncovered} unlinked`}
                 />
             </div>
 
@@ -190,7 +198,7 @@ export default function TraceabilityMatrix() {
             )}
             {rows.length > 0 && gapsOnly && summary.uncovered === 0 && (
                 <div className="glass-panel" style={{ padding: 32, textAlign: 'center', color: 'var(--accent-green, #34d399)', fontWeight: 600 }}>
-                    ✓ All {summary.total} requirements are covered — no gaps!
+                    ✓ All {summary.total} requirements are linked.
                 </div>
             )}
             {rows.length > 0 && visibleRows.length === 0 && !(gapsOnly && summary.uncovered === 0) && (
@@ -250,7 +258,7 @@ export default function TraceabilityMatrix() {
                                             color: row.covered ? 'var(--accent-green, #34d399)' : 'var(--accent-red, #f87171)',
                                             border: `1px solid ${row.covered ? 'rgba(52,211,153,0.3)' : 'rgba(248,113,113,0.3)'}`,
                                         }}>
-                                            {row.covered ? '✓' : '✗'}
+                                            {row.covered ? 'Linked' : 'Unlinked'}
                                         </span>
                                     </div>
                                     <div style={{ fontWeight: 600, fontSize: '0.88rem', lineHeight: 1.35 }}>{row.title}</div>
@@ -380,12 +388,13 @@ function TestCaseChip({ tc, onRemove }) {
                 to={`/library/tests/${tc.test_case_id}`}
                 style={{
                     color: 'var(--text-primary)', textDecoration: 'none',
-                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    maxWidth: 180,
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: tc.property_signal ? 'normal' : 'nowrap',
+                    overflowWrap: 'anywhere', maxWidth: 180,
                 }}
-                title={tc.test_case_name || tc.test_case_id}
+                title={[tc.test_case_name || tc.test_case_id, signalText(tc.property_signal)].filter(Boolean).join(' · ')}
             >
                 {tc.test_case_name || tc.test_case_id}
+                {tc.property_signal && <small> · {signalText(tc.property_signal)}</small>}
             </Link>
             <button
                 onClick={onRemove}

@@ -101,6 +101,7 @@ func gormLogger(w io.Writer) logger.Interface {
 	return logger.New(
 		log.New(w, "\r\n", log.LstdFlags),
 		logger.Config{
+			ParameterizedQueries:      true,
 			SlowThreshold:             200 * time.Millisecond,
 			LogLevel:                  logger.Warn,
 			IgnoreRecordNotFoundError: true,
@@ -190,6 +191,7 @@ func (s *Store) bootstrapDB() error {
 		&models.CustomFieldValue{},
 		&models.AuditLog{},
 		&models.RunFolder{},
+		&PropertyReceipt{}, &PropertyEvidence{}, &propertySample{}, &PropertyFinding{}, &PropertyDecision{},
 		&models.TestRun{},
 		&models.RunResult{},
 		&models.ApiToken{},
@@ -229,6 +231,9 @@ func (s *Store) bootstrapDB() error {
 		return fmt.Errorf("failed to migrate schema: %w", err)
 	}
 
+	if err := installPropertyGuards(db); err != nil {
+		return err
+	}
 	// Dead-code cleanup: drop orphaned executions table (replaced by run_results).
 	db.Exec(`DROP TABLE IF EXISTS executions`)
 

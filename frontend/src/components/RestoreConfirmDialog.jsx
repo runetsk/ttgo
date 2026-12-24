@@ -17,7 +17,7 @@ export default function RestoreConfirmDialog({ version, loading, onConfirm, onCa
                 <p style={styles.body}>
                     The test case will be restored to the version from{' '}
                     <strong>{formatDate(version?.created_at)}</strong>.
-                    Current content will be replaced.
+                    This replaces the current content and discards any unsaved edits.
                 </p>
                 <div style={styles.actions}>
                     <button

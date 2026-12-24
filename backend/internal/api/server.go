@@ -60,6 +60,7 @@ const (
 
 // WebhookEvent is the payload dispatched to webhook workers.
 type WebhookEvent struct {
+	property   bool
 	Event      string    `json:"event"`
 	RunID      string    `json:"run_id"`
 	RunName    string    `json:"run_name"`
@@ -70,19 +71,21 @@ type WebhookEvent struct {
 
 // Server holds dependencies for all HTTP handlers.
 type Server struct {
-	store         *store.Store
-	handler       http.Handler
-	Hub           *apiws.Hub // WebSocket hub for real-time event broadcasting
-	backups       *apibackups.Manager
-	webhookQueue  chan *WebhookEvent
-	sanitizer     *bluemonday.Policy // singleton HTML sanitizer
-	corsOrigin    string             // allowed CORS origin (from config)
-	seedMu        sync.Mutex         // guards concurrent seed/remove operations
-	aiHandler     *apiai.Handler     // shared AI handler, also used by failure-analysis worker
-	webhookClient *http.Client       // SSRF-guarded client for outbound webhook delivery (F-001)
-	loginLimiter  *ratelimit.Limiter // per-IP login throttle (F-042)
-	llmLimiter    *ratelimit.Limiter // per-token/IP throttle on LLM-calling endpoints (F-007)
-	rateStop      chan struct{}      // stops limiter janitors on shutdown
+	store            *store.Store
+	handler          http.Handler
+	Hub              *apiws.Hub // WebSocket hub for real-time event broadcasting
+	backups          *apibackups.Manager
+	propertyInFlight sync.Map
+	propertyWorker   sync.WaitGroup
+	webhookQueue     chan *WebhookEvent
+	sanitizer        *bluemonday.Policy // singleton HTML sanitizer
+	corsOrigin       string             // allowed CORS origin (from config)
+	seedMu           sync.Mutex         // guards concurrent seed/remove operations
+	aiHandler        *apiai.Handler     // shared AI handler, also used by failure-analysis worker
+	webhookClient    *http.Client       // SSRF-guarded client for outbound webhook delivery (F-001)
+	loginLimiter     *ratelimit.Limiter // per-IP login throttle (F-042)
+	llmLimiter       *ratelimit.Limiter // per-token/IP throttle on LLM-calling endpoints (F-007)
+	rateStop         chan struct{}      // stops limiter janitors on shutdown
 
 	typesafeClients *typesafe.ClientFactory // TypeSafe clients sharing one rate limiter (TYPESAFE_RPM)
 }
@@ -118,6 +121,12 @@ func NewServer(s *store.Store, opts ...func(*Server)) *Server {
 		go srv.webhookWorker()
 	}
 
+	if store.PropertyReportsEnabled() {
+		srv.resumePropertyNotifications()
+		srv.propertyWorker.Add(1)
+		go srv.pollPropertyNotifications()
+	}
+
 	// Wrap with global middleware
 	handler := srv.maxBodyMiddleware(srv.maintenanceCheck(mux))
 	handler = srv.rateLimitMiddleware(handler)
@@ -135,11 +144,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) Shutdown() {
-	if s.webhookQueue != nil {
-		close(s.webhookQueue)
-	}
 	if s.rateStop != nil {
 		close(s.rateStop)
+	}
+	s.propertyWorker.Wait()
+	if s.webhookQueue != nil {
+		close(s.webhookQueue)
 	}
 }
 
@@ -204,6 +214,10 @@ func (s *Server) requireAuth(scope string, next http.HandlerFunc) http.HandlerFu
 				httpx.JSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired token"})
 				return
 			}
+			if token.PropertySource != "" && !propertyPublisherRoute(r) {
+				httpx.Error(w, http.StatusForbidden, fmt.Errorf("property publisher only"))
+				return
+			}
 			if scope == "write" && token.Scope != "write" {
 				httpx.JSON(w, http.StatusForbidden, map[string]string{"error": "insufficient scope"})
 				return
@@ -265,13 +279,16 @@ func (s *Server) webhookWorker() {
 }
 
 func (s *Server) dispatchWebhook(event *WebhookEvent) {
+	if event.property {
+		defer s.propertyInFlight.Delete(event.RunID)
+	}
 	configs, err := s.store.GetActiveWebhooks(event.Event)
 	if err != nil {
 		slog.Error("webhook: failed to fetch configs", "error", err)
 		return
 	}
 
-	payload, err := json.Marshal(map[string]interface{}{
+	data := map[string]interface{}{
 		"event":       event.Event,
 		"timestamp":   time.Now().UTC().Format(time.RFC3339),
 		"run_id":      event.RunID,
@@ -279,7 +296,12 @@ func (s *Server) dispatchWebhook(event *WebhookEvent) {
 		"category_id": event.CategoryID,
 		"status":      event.Status,
 		"created_at":  event.CreatedAt,
-	})
+	}
+	if event.property {
+		data["property_report"] = true
+		data["review_evidence"] = true
+	}
+	payload, err := json.Marshal(data)
 	if err != nil {
 		slog.Error("webhook: failed to marshal payload", "error", err)
 		return
@@ -287,6 +309,11 @@ func (s *Server) dispatchWebhook(event *WebhookEvent) {
 
 	for _, cfg := range configs {
 		s.dispatchToEndpoint(cfg.ID, event.RunID, cfg.URL, cfg.Secret, payload)
+	}
+	if event.property {
+		if err := s.store.CompletePropertyNotification(event.RunID); err != nil {
+			slog.Warn("webhook: could not acknowledge property event", "run_id", event.RunID, "error", err)
+		}
 	}
 }
 
@@ -554,4 +581,14 @@ func (s *Server) maxBodyMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func propertyPublisherRoute(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost:
+		return r.URL.Path == "/api/runs/property-reports" || r.URL.Path == "/api/tests/resolve-properties"
+	case http.MethodGet:
+		return strings.HasPrefix(r.URL.Path, "/api/property-results/") && r.PathValue("id") != ""
+	}
+	return false
 }

@@ -1,16 +1,18 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getTestsPage, getTestCaseIds, createTest, assignCategory, deleteTest, deleteTests, updateFolder, exportTests } from '../api';
+import { getTest, getTestsPage, getTestCaseIds, createTest, assignCategory, deleteTest, deleteTests, updateFolder, exportTests } from '../api';
 import { useCategories } from '../contexts/CategoriesContext';
 import { toast } from '../toast';
 import Modal from './Modal';
+import PropertyBindings from './PropertyBindings';
+import { NewProperty } from './PropertyEditor';
 import ColumnPicker from './ColumnPicker';
 import { useColumnPreference } from '../hooks/useColumnPreference';
 import { useColumnWidths } from '../hooks/useColumnWidths';
 import { stripHtml } from '../utils/htmlUtils';
 import DateRangeFilter from './filters/DateRangeFilter';
 import CategoryFilter from './filters/CategoryFilter';
-import { buildTestPageParams } from '../utils/testQuery';
+import { buildTestPageParams, orderedMatchingIds } from '../utils/testQuery';
 import { activeColumns } from '../utils/columnFeatures';
 
 // T003: Column definitions for the Test Cases grid
@@ -27,7 +29,7 @@ const COLUMN_DEFS = [
     { key: 'updated_at',            label: 'Updated',        mandatory: false, defaultVisible: true,  defaultWidth: 120 },
 ];
 
-export default function TestGrid({ selectedFolders, selectedTestId }) {
+export default function TestGrid({ selectedFolders, selectedTestId, revision }) {
     const [folderEditName, setFolderEditName] = useState(null); // null = not editing, string = draft value
     const folderNameInputRef = useRef(null);
     const [tests, setTests] = useState([]);       // current page rows (server-paged)
@@ -36,6 +38,17 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
     const [selectingAll, setSelectingAll] = useState(false);
     const { categories } = useCategories();
     const [selectedCategoryId, setSelectedCategoryId] = useState("");
+    const [propertyAuthoring, setPropertyAuthoring] = useState(false);
+    const [bindingSelection, setBindingSelection] = useState(null);
+    const [newProperty, setNewProperty] = useState(null);
+    const [copying, setCopying] = useState(false);
+    // Back/Forward can change the selected case without unmounting this grid.
+    const [previousTestId, setPreviousTestId] = useState(selectedTestId);
+    if (previousTestId !== selectedTestId) {
+        setPreviousTestId(selectedTestId);
+        setBindingSelection(null);
+        setNewProperty(null);
+    }
     const [modal, setModal] = useState(null);
     const [filterText, setFilterText] = useState("");
     const [columnFilters, setColumnFilters] = useState({
@@ -54,6 +67,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
     const [exportFields, setExportFields] = useState({
         description: true,
         steps: true,
+        property: true,
         categories: true,
         custom_values: true,
         linked_requirements: true,
@@ -126,6 +140,19 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
             setTotal(0);
         }
     }
+
+    const copyDefinition = async id => {
+        setCopying(true);
+        try {
+            // A restore or a concurrent edit can leave the paged row stale.
+            const source = await getTest(id);
+            setNewProperty({ folder: selectedFolders[0], source });
+        } catch {
+            // The API interceptor reports the error. Never copy a cached row.
+        } finally {
+            setCopying(false);
+        }
+    };
 
     const handleCreate = () => {
         if (selectedFolders.length !== 1) return;
@@ -268,6 +295,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
     const [prevFiltersFingerprint, setPrevFiltersFingerprint] = useState(filtersFingerprint);
     if (prevFiltersFingerprint !== filtersFingerprint) {
         setPrevFiltersFingerprint(filtersFingerprint);
+        setBindingSelection(null);
         setCurrentPage(1);
         setSelectedTestIds([]); // selection is reset when folders or filters change
     }
@@ -315,6 +343,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
             .then(res => {
                 if (seq !== reqSeq.current) return;
                 setTests(res.tests || []);
+                setPropertyAuthoring(!!res.property_authoring);
                 setTotal(res.total || 0);
                 // Correct an out-of-range page (e.g. after a deletion shrank the set).
                 const pages = Math.max(1, Math.ceil((res.total || 0) / pageSize));
@@ -325,7 +354,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                 setTests([]);
                 setTotal(0);
             });
-    }, [folderIdsKey, debText, columnFilters.categories, columnFilters.reverification_flagged, columnFilters.created_at, columnFilters.updated_at, sortConfig, currentPage, pageSize, refreshKey]);
+    }, [folderIdsKey, debText, columnFilters.categories, columnFilters.reverification_flagged, columnFilters.created_at, columnFilters.updated_at, sortConfig, currentPage, pageSize, refreshKey, revision]);
 
     const getPageNumbers = (current, total) => {
         if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -363,7 +392,10 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
     // `tests` is already the current page and `total` the full match count.
     const pagedTests = tests;
     const isMultiRoot = selectedFolders.length > 1;
+    // An off-page selection may contain properties even when authoring is disabled.
+    const mayHaveProperty = selectedTestIds.some(id => !tests.some(t => t.id === id && t.kind !== 'property'));
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const selectionLimit = 500; // httpx.MaxBulkIDs
 
     // "Select all matching" fetches every matching ID (capped at the bulk limit) so
     // bulk actions can act on the whole filter, not just the visible page.
@@ -384,7 +416,15 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
         });
         setSelectingAll(true);
         getTestCaseIds(params)
-            .then(res => setSelectedTestIds(res.ids || []))
+            // A manual change or filter reset while loading supersedes this request.
+            .then(({ ids: matches, total: matchCount }) => {
+                const ids = matches ?? [];
+                if (ids.length < matchCount && selectedTestIds.some(id => !ids.includes(id))) {
+                    toast.warning(`Some selected cases fall outside the first ${selectionLimit} matches. Narrow the filters or select a case within that range.`);
+                    return;
+                }
+                setSelectedTestIds(current => current === selectedTestIds ? orderedMatchingIds(current, ids) : current);
+            })
             .catch(() => toast.error('Could not select all matching test cases'))
             .finally(() => setSelectingAll(false));
     };
@@ -414,7 +454,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
 
     return (
         <div className="test-grid-container" data-testid="test-grid">
-            <header className="grid-header" style={{ marginBottom: total > 0 ? 16 : 32 }}>
+            <header className="grid-header" style={{ flexWrap: 'wrap', gap: 12, marginBottom: total > 0 ? 16 : 32 }}>
                 <div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                         <span>Library</span>
@@ -449,7 +489,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                         </h2>
                     )}
                 </div>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <div className="search-box" style={{ position: 'relative' }} data-testid="search-bar">
                         <input
                             type="text"
@@ -512,6 +552,11 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                             </div>
                         )}
                     </div>
+                    {propertyAuthoring && (
+                        <button className="action-btn" disabled={isMultiRoot || copying} onClick={() => setNewProperty({ folder: selectedFolders[0] })}>
+                            + New property
+                        </button>
+                    )}
                     <button
                         className="primary-btn"
                         onClick={handleCreate}
@@ -526,21 +571,23 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
 
             {selectedTestIds.length > 0 && (
                 <div className="bulk-action-bar" style={{
-                    display: 'flex', alignItems: 'center', gap: 16, padding: '12px 20px',
+                    display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 16, padding: '12px 20px',
                     background: 'rgba(99, 102, 241, 0.1)', border: '1px solid var(--accent-indigo)',
                     borderRadius: 8, marginBottom: 24, animation: 'fadeIn 0.2s ease'
                 }}>
                     <div style={{ fontWeight: 600, color: 'var(--accent-indigo)' }}>{selectedTestIds.length} items selected</div>
-                    {selectedTestIds.length < total && (
+                    {selectedTestIds.length < Math.min(total, selectionLimit) && (
                         <button
                             className="action-btn"
                             onClick={selectAllMatching}
                             disabled={selectingAll}
                             data-testid="select-all-matching-button"
                             style={{ fontSize: '0.8rem', padding: '4px 10px' }}
-                            title="Select every test case matching the current filters"
+                            title={total > selectionLimit ? 'The server returns up to 500 matches in ID order' : 'Select every test case matching the current filters'}
                         >
-                            {selectingAll ? 'Selecting…' : `Select all ${total} matching`}
+                            {selectingAll ? 'Selecting…' : total > selectionLimit
+                                ? `Select first ${selectionLimit} of ${total} by ID`
+                                : `Select all ${total} matching`}
                         </button>
                     )}
                     <button
@@ -550,6 +597,9 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                     >
                         Clear
                     </button>
+                    {(propertyAuthoring || mayHaveProperty) && (
+                        <button className="action-btn" disabled={selectingAll} onClick={() => setBindingSelection(selectedTestIds)}>Property bindings</button>
+                    )}
                     <div style={{ height: 20, width: 1, background: 'var(--border-color)' }}></div>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button className="action-btn" onClick={handleBulkDelete} style={{ color: 'var(--accent-red)' }} data-testid="bulk-delete-tests-button">🗑️ Delete</button>
@@ -576,6 +626,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                             <th style={{ width: 40, paddingRight: 0 }}>
                                 <input
                                     type="checkbox"
+                                    aria-label="Select all cases on this page"
                                     checked={pagedTests.length > 0 && pagedTests.every(t => selectedTestIds.includes(t.id))}
                                     onChange={toggleSelectAll}
                                     style={{ transform: 'scale(1.1)', cursor: 'pointer' }}
@@ -641,7 +692,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                                     <div className={`col-resize-handle${isResizing ? ' active' : ''}`} onMouseDown={(e) => startResize('updated_at', e)} onDoubleClick={(e) => { e.stopPropagation(); resetColumnWidth('updated_at'); }} />
                                 </th>
                             )}
-                            <th style={{ width: 56, padding: 0 }}></th>
+                            <th style={{ width: propertyAuthoring && !isMultiRoot ? 110 : 56, padding: 0 }}></th>
                         </tr>
                         {showColumnFilters && (
                             <tr className="filter-row" style={{ background: 'var(--bg-secondary)' }}>
@@ -769,6 +820,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                                 <td style={{ paddingRight: 0 }} onClick={e => e.stopPropagation()}>
                                     <input
                                         type="checkbox"
+                                        aria-label={`Select ${t.name}`}
                                         checked={selectedTestIds.includes(t.id)}
                                         onChange={(e) => toggleSelect(e, t.id)}
                                         style={{ transform: 'scale(1.1)', cursor: 'pointer' }}
@@ -786,6 +838,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                                 <td style={{ maxWidth: columnWidths['name'], overflow: 'hidden' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                         <div style={{ fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.name}>{t.name}</div>
+                                        {t.kind === 'property' && <span className="property-badge">Property</span>}
                                         {isMultiRoot && (
                                             <span style={{ fontSize: '0.65rem', padding: '2px 6px', background: 'var(--bg-tertiary)', borderRadius: 4, color: 'var(--text-secondary)' }}>
                                                 ID: {t.folder_id.substring(0, 4)}
@@ -848,6 +901,10 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                                     </td>
                                 )}
                                 <td onClick={e => e.stopPropagation()} style={{ textAlign: 'center', padding: '10px 0' }}>
+                                    {propertyAuthoring && !isMultiRoot && t.property && (
+                                        <button className="action-btn" title="Copy property definition" aria-label={`Copy definition of ${t.name}`}
+                                            disabled={copying} onClick={() => copyDefinition(t.id)}>Copy</button>
+                                    )}
                                     <button
                                         className="action-btn"
                                         onClick={(e) => handleDelete(e, t)}
@@ -925,6 +982,18 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                 </div>
             )}
 
+            {/* Any change of selection unmounts the review, including its pending requests. */}
+            {bindingSelection === selectedTestIds && (
+                <PropertyBindings ids={bindingSelection} onClose={() => setBindingSelection(null)} />
+            )}
+            {newProperty && (
+                <NewProperty {...newProperty} onCancel={() => setNewProperty(null)}
+                    onCreated={created => {
+                        setNewProperty(null);
+                        loadTests();
+                        navigate(`/library/folders/${created.folder_id}/tests/${created.id}`);
+                    }} />
+            )}
             {modal && (
                 <Modal
                     {...modal}
@@ -946,6 +1015,7 @@ export default function TestGrid({ selectedFolders, selectedTestId }) {
                             {[
                                 { key: 'description', label: 'Description' },
                                 { key: 'steps', label: 'Steps' },
+                                { key: 'property', label: 'Case kind and property definition' },
                                 { key: 'categories', label: 'Categories' },
                                 { key: 'custom_values', label: 'Custom Values' },
                                 { key: 'linked_requirements', label: 'Linked Requirements' },

@@ -1,0 +1,96 @@
+.modal-content.property-dialog {
+    display: flex;
+    flex-direction: column;
+    max-width: min(620px, 96vw);
+    max-height: 92vh;
+}
+.property-dialog .modal-body {
+    overflow: auto;
+    padding: 2px 8px 2px 2px;
+}
+.property-editor, .property-preview, .property-dialog .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+.property-editor label, .property-dialog label {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+    font-weight: 500;
+}
+.property-editor .modern-input, .property-dialog .modern-input {
+    width: 100%;
+    min-width: 0;
+    font: inherit;
+    font-weight: 400;
+    line-height: 1.4;
+    resize: vertical;
+}
+.property-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.property-editor .property-row { justify-content: space-between; }
+.property-goal, .property-binding {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px;
+}
+.property-goal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 82px auto;
+    align-items: end;
+    gap: 10px;
+}
+.property-goal label:last-child { grid-column: 1 / -1; }
+.property-binding summary { cursor: pointer; font-weight: 600; }
+.property-binding pre, .property-preview {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
+.property-preview strong { display: block; }
+.property-note, .property-preview strong {
+    font-size: 0.79rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+.property-badge {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+}
+
+.binding-dialog {
+    gap: 14px;
+    overflow-wrap: anywhere;
+    font-size: 0.86rem;
+    line-height: 1.5;
+}
+.binding-dialog .modal-header, .binding-dialog ol.modal-body { margin: 0; }
+.binding-dialog ol.modal-body { padding-left: 24px; }
+.binding-dialog li + li { border-top: 1px solid var(--border-color); padding-top: 12px; }
+.binding-dialog code { display: block; }
+.binding-dialog .property-row { margin-top: 6px; }
+.binding-dialog input { width: 100%; min-width: 0; color: var(--text-secondary); }
+.binding-dialog input::file-selector-button {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.binding-dialog [role="alert"] { color: var(--accent-red); max-height: 18vh; overflow: auto; }
+.binding-dialog [aria-disabled="true"] { opacity: 0.6; cursor: progress; }
+.binding-dialog [data-changed="true"] { color: var(--accent-orange, #d97706); border-color: currentColor; }
+.binding-dialog ol:focus-visible { outline: 2px solid var(--accent-indigo); outline-offset: 2px; }
+.binding-dialog li { white-space: pre-wrap; }

@@ -1,0 +1,47 @@
+{
+  "commit": "ae97bf6 + local changes",
+  "runner": "local darwin arm64 v26.10.0",
+  "cache": "warm",
+  "samples": [
+    {
+      "baseline": "local-1-baseline",
+      "candidate": "local-1-candidate",
+      "baseline_ms": 1439,
+      "candidate_ms": 1695,
+      "added_ms": 256
+    },
+    {
+      "baseline": "local-2-baseline",
+      "candidate": "local-2-candidate",
+      "baseline_ms": 1368,
+      "candidate_ms": 1669,
+      "added_ms": 301
+    },
+    {
+      "baseline": "local-3-baseline",
+      "candidate": "local-3-candidate",
+      "baseline_ms": 1390,
+      "candidate_ms": 1635,
+      "added_ms": 245
+    },
+    {
+      "baseline": "local-4-baseline",
+      "candidate": "local-4-candidate",
+      "baseline_ms": 1580,
+      "candidate_ms": 1736,
+      "added_ms": 156
+    },
+    {
+      "baseline": "local-5-baseline",
+      "candidate": "local-5-candidate",
+      "baseline_ms": 1369,
+      "candidate_ms": 1725,
+      "added_ms": 356
+    }
+  ],
+  "added_ms": {
+    "min": 156,
+    "median": 256,
+    "max": 356
+  }
+}

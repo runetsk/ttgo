@@ -1,0 +1,17 @@
+{
+    "name": "ttgo-property-report-spike",
+    "private": true,
+    "scripts": {
+        "test": "node run.cjs"
+    },
+    "devDependencies": {
+        "fast-check": "4.11.0",
+        "jest": "30.2.0"
+    },
+    "jest": {
+        "testEnvironment": "node",
+        "testMatch": [
+            "<rootDir>/fixtures.test.cjs"
+        ]
+    }
+}

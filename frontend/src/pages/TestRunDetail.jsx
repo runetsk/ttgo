@@ -203,6 +203,7 @@ export default function TestRunDetail() {
     // Only checked rows still present in the run drive the Execute scope;
     // an empty selection means "execute the whole run" (the prior behaviour).
     const selectedInRun = latestResults.filter(r => selectedResults.has(r.id));
+    const imported = latestResults.some(r => r.property_report);
     const execCount = selectedInRun.length;
     const handleExecute = () => {
         if (execCount === 0) return;
@@ -294,7 +295,8 @@ export default function TestRunDetail() {
                             ✓ Complete Run
                         </button>
                     )}
-                    {(run.status === 'PASS' || run.status === 'FAIL') && (
+                    {imported && <strong>Imported evidence · read-only</strong>}
+                    {!imported && (run.status === 'PASS' || run.status === 'FAIL') && (
                         <button
                             className="action-btn"
                             onClick={handleReopen}
@@ -321,8 +323,9 @@ export default function TestRunDetail() {
                     </button>
                     <button
                         className="action-btn"
+                        hidden={imported}
                         onClick={handleExecute}
-                        disabled={execCount === 0}
+                        disabled={imported || execCount === 0}
                         title={execCount > 0 ? `Execute ${execCount} selected test${execCount === 1 ? '' : 's'}` : 'Select one or more tests to execute'}
                         style={{ color: 'var(--accent-indigo)', borderColor: 'rgba(99,102,241,0.3)', background: 'rgba(99,102,241,0.05)', padding: '5px 12px', fontSize: '0.8rem', opacity: execCount === 0 ? 0.5 : 1, cursor: execCount === 0 ? 'not-allowed' : 'pointer' }}
                         data-testid="execute-run-button"
@@ -331,6 +334,7 @@ export default function TestRunDetail() {
                     </button>
                     <button
                         className="action-btn"
+                        hidden={imported} disabled={imported}
                         onClick={() => setShowAddModal(true)}
                         style={{ color: 'var(--accent-indigo)', borderColor: 'rgba(99,102,241,0.3)', background: 'rgba(99,102,241,0.05)', padding: '5px 12px', fontSize: '0.8rem' }}
                         data-testid="add-test-to-run-button"
@@ -365,6 +369,7 @@ export default function TestRunDetail() {
                     )}
                     <button
                         className="action-btn"
+                        hidden={imported} disabled={imported}
                         onClick={handleDelete}
                         style={{ color: 'var(--accent-red)', borderColor: 'rgba(239,68,68,0.2)', background: 'transparent', padding: '5px 12px', fontSize: '0.8rem' }}
                         data-testid="delete-run-button"
