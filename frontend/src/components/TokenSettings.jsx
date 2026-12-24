@@ -6,6 +6,7 @@ export default function TokenSettings() {
     const [tokens, setTokens] = useState([]);
     const [desc, setDesc] = useState('');
     const [scope, setScope] = useState('read');
+    const [source, setSource] = useState('');
     const [creating, setCreating] = useState(false);
     const [newToken, setNewToken] = useState(null);
 
@@ -15,9 +16,9 @@ export default function TokenSettings() {
     const handleCreate = () => {
         if (!desc) return;
         setCreating(true);
-        createToken(desc, scope).then(data => {
+        createToken(desc, scope, scope === 'write' ? source.trim() : undefined).then(data => {
             setNewToken(data.token);
-            setDesc(''); setScope('read');
+            setSource(''); setDesc(''); setScope('read');
             load();
         }).catch(err => toast.error(err.response?.data?.error || err.message))
           .finally(() => setCreating(false));
@@ -47,6 +48,8 @@ export default function TokenSettings() {
                         <option value="read">read</option>
                         <option value="write">write</option>
                     </select>
+                    {scope === 'write' && <label>Property report source · optional. Setting a source restricts this token to property reporting and lookup.
+                    <input className="modern-input" aria-label="Property report source"  placeholder="Property report source (optional)" value={source} onChange={e => setSource(e.target.value)} maxLength={128} /></label>}
                     <button className="primary-btn" onClick={handleCreate} disabled={creating || !desc}>{creating ? 'Creating...' : 'Create'}</button>
                 </div>
             </div>
@@ -56,7 +59,7 @@ export default function TokenSettings() {
                 <div key={t.id} className="glass-panel" style={{ padding: '12px 16px', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                         <div style={{ fontWeight: 600 }}>{t.description}</div>
-                        <div style={{ fontSize: '0.8em', color: 'var(--text-secondary)' }}>Scope: {t.scope} • Created: {new Date(t.created_at).toLocaleDateString()}{t.last_used_at && ` • Last used: ${new Date(t.last_used_at).toLocaleDateString()}`}</div>
+                        <div style={{ fontSize: '0.8em', color: 'var(--text-secondary)' }}>Scope: {t.scope}{t.property_source && ' • Reports for ' + t.property_source} • Created: {new Date(t.created_at).toLocaleDateString()}{t.last_used_at && ` • Last used: ${new Date(t.last_used_at).toLocaleDateString()}`}</div>
                     </div>
                     <button className="action-btn" style={{ color: 'var(--accent-red)' }} onClick={() => handleDelete(t.id)}>Revoke</button>
                 </div>

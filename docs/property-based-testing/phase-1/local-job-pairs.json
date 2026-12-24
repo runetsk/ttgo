@@ -1,0 +1,92 @@
+[
+  {
+    "baseline": {
+      "id": "local-1-baseline",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1439
+    },
+    "candidate": {
+      "id": "local-1-candidate",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1695
+    }
+  },
+  {
+    "candidate": {
+      "id": "local-2-candidate",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1669
+    },
+    "baseline": {
+      "id": "local-2-baseline",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1368
+    }
+  },
+  {
+    "baseline": {
+      "id": "local-3-baseline",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1390
+    },
+    "candidate": {
+      "id": "local-3-candidate",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1635
+    }
+  },
+  {
+    "candidate": {
+      "id": "local-4-candidate",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1736
+    },
+    "baseline": {
+      "id": "local-4-baseline",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1580
+    }
+  },
+  {
+    "baseline": {
+      "id": "local-5-baseline",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1369
+    },
+    "candidate": {
+      "id": "local-5-candidate",
+      "commit": "ae97bf6 + local changes",
+      "runner": "local darwin arm64 v26.10.0",
+      "cache": "warm",
+      "status": "success",
+      "wall_ms": 1725
+    }
+  }
+]

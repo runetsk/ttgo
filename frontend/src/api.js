@@ -15,6 +15,7 @@ const api = axios.create({
 api.interceptors.response.use(
     response => response,
     error => {
+        if (axios.isCancel(error)) return Promise.reject(error);
         const url = error.config?.url ?? '';
         const status = error?.response?.status;
 
@@ -101,11 +102,20 @@ export const getTestCaseIds = (params) =>
 
 export const getTest = (id, config) => api.get(`/tests/${id}`, config).then(res => res.data);
 
-export const createTest = (name, folderId, description) => api.post('/tests', { name, folder_id: folderId, description }).then(res => res.data);
+export const createTest = (name, folderId, description, property) => api.post('/tests', {
+    name, folder_id: folderId, description, ...(property && { kind: 'property', property }),
+}).then(res => res.data);
 export const updateTest = (test) => api.put(`/tests/${test.id}`, test).then(res => res.data);
 export const moveTest = (testId, folderId) => api.put(`/tests/${testId}`, { folder_id: folderId }).then(res => res.data);
 export const deleteTest = (id) => api.delete(`/tests/${id}`);
 export const deleteTests = (ids) => api.post('/tests/bulk-delete', { ids });
+// A binding handoff uses the saved cases, including any selection on other pages.
+export const getPropertyCases = ids => api.post('/tests/export', {
+    ids, fields: ['name', 'property'],
+}, { _silent: true }).then(res => res.data.test_cases);
+export const resolveProperties = bindings =>
+    api.post('/tests/resolve-properties', bindings, { _silent: true }).then(res => res.data);
+
 export const exportTests = (ids, fields) =>
     api.post('/tests/export', { ids, fields }, { responseType: 'blob' }).then(res => {
         const disposition = res.headers['content-disposition'] || '';
@@ -208,7 +218,7 @@ export const deleteCustomField = (id) => api.delete(`/custom-fields/${id}`);
 
 // API Tokens
 export const listTokens = () => api.get('/tokens').then(res => res.data);
-export const createToken = (description, scope) => api.post('/tokens', { description, scope }).then(res => res.data);
+export const createToken = (description, scope, property_source) => api.post('/tokens', { description, scope, property_source }).then(res => res.data);
 export const deleteToken = (id) => api.delete(`/tokens/${id}`);
 
 // Webhooks
@@ -310,8 +320,8 @@ export const versions = {
         api.get(`/tests/${testCaseId}/versions`).then(res => res.data),
     get: (testCaseId, versionId) =>
         api.get(`/tests/${testCaseId}/versions/${versionId}`).then(res => res.data),
-    restore: (testCaseId, versionId) =>
-        api.post(`/tests/${testCaseId}/versions/${versionId}/restore`).then(res => res.data),
+    restore: (testCaseId, versionId, expectedEditToken) =>
+        api.post(`/tests/${testCaseId}/versions/${versionId}/restore`, { expected_edit_token: expectedEditToken }).then(res => res.data),
 };
 
 // ── Requirements & traceability (007-req-traceability) ──
@@ -639,3 +649,16 @@ export const getTypeSafeUses = () =>
 
 // Defect assist: TypeSafe.ai suggests a severity and lists open defects the new one may duplicate.
 export const assistDefect = (body) => api.post('/defects/assist', body).then(r => r.data);
+
+export const getPropertyHistory = (id, signal) =>
+    api.get('/property-history/' + encodeURIComponent(id), { signal }).then(r => r.data);
+export const getPropertyResult = id =>
+    api.get('/property-results/' + encodeURIComponent(id)).then(r => r.data);
+export const reviewProperty = (id, decision) =>
+    api.post('/property-findings/' + encodeURIComponent(id) + '/decisions', decision);
+export const retirePropertyScope = (id, reason) =>
+    api.post('/property-results/' + encodeURIComponent(id) + '/retire', { reason });
+export const getPropertyRemovalImpact = id =>
+    api.get('/property-reports/' + encodeURIComponent(id) + '/impact').then(r => r.data);
+export const removePropertyReport = (id, reason, revision) =>
+    api.post('/property-reports/' + encodeURIComponent(id) + '/remove', { reason, revision });

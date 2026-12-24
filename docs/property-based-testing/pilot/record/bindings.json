@@ -1,0 +1,20 @@
+[
+  {
+    "case_id": "67b79000-b864-4d06-afd0-263a35a20b86",
+    "rule_revision": "ccedf282e2c0dec6f4ddaddcc89a62918c736e502b4c23bc1caebc6295f2261d",
+    "goal_revision": "e2eb409b55e3f146f27e5356a1f1d81567cff419b8ad8eb125a9452d848520aa",
+    "goal_keys": [
+      "adjacent",
+      "separated"
+    ]
+  },
+  {
+    "case_id": "64348698-6cba-40ff-af95-d694ae010334",
+    "rule_revision": "e0878608f6880b8b513b1435a2476516922636bb87bec970128d7387979c3083",
+    "goal_revision": "822ec0acf3bdf59e86ded40ca12ebef5c623b39d30b085739fd1e47612c0177e",
+    "goal_keys": [
+      "negative",
+      "unsafe"
+    ]
+  }
+]

@@ -367,7 +367,7 @@ func (s *Store) GetTestRuns(f RunFilter) ([]models.TestRun, int64, error) {
 		orderClause = fmt.Sprintf("%s %s", sortBy, sortDir)
 	}
 
-	query = query.Order(orderClause)
+	query = query.Select(runWithPropertyMarker).Order(orderClause)
 
 	if f.Limit > 0 {
 		query = query.Limit(f.Limit).Offset(f.Offset)
@@ -462,7 +462,7 @@ func (s *Store) GetTestRuns(f RunFilter) ([]models.TestRun, int64, error) {
 // Defect counts (open/closed) are populated on TestCase for FR-015 indicator display.
 func (s *Store) GetTestRun(id string) (*models.TestRun, error) {
 	var run models.TestRun
-	if err := s.db.First(&run, "id = ?", id).Error; err != nil {
+	if err := s.db.Select(runWithPropertyMarker).First(&run, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil // Return nil if not found, let handler handle 404
 		}
@@ -551,7 +551,7 @@ func applyResultStatusCount(run *models.TestRun, status, defectType string, coun
 // must not scale with run size).
 func (s *Store) GetTestRunSummary(id string) (*models.TestRun, error) {
 	var run models.TestRun
-	if err := s.db.First(&run, "id = ?", id).Error; err != nil {
+	if err := s.db.Select(runWithPropertyMarker).First(&run, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
@@ -1436,6 +1436,18 @@ func (s *Store) attachTestCases(results []*models.RunResult) error {
 	for _, tc := range cases {
 		byID[tc.ID] = tc
 	}
+	// GET and WebSocket deltas must agree on the server-owned marker.
+	if len(results) > 0 {
+		var reports int64
+		if err := s.db.Model(&PropertyReceipt{}).Where("run_id=?", results[0].TestRunID).Count(&reports).Error; err != nil {
+			return err
+		}
+		if reports > 0 {
+			for _, rr := range results {
+				rr.PropertyReport = true
+			}
+		}
+	}
 	for _, rr := range results {
 		if rr.TestCaseID != nil {
 			rr.TestCase = byID[*rr.TestCaseID]
@@ -1443,3 +1455,5 @@ func (s *Store) attachTestCases(results []*models.RunResult) error {
 	}
 	return nil
 }
+
+const runWithPropertyMarker = `test_runs.*, EXISTS(SELECT 1 FROM property_receipts p WHERE p.run_id=test_runs.id) AS property_report`

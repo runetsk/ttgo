@@ -15,6 +15,13 @@ import (
 // GenerateToken creates a new API token, hashes it, stores the hash, and returns the raw token.
 // The raw token is returned only once and is never stored.
 func (s *Store) CreateToken(description, scope string, expiresAt *time.Time) (*models.ApiToken, string, error) {
+	return s.CreateSourceToken(description, scope, expiresAt, "")
+}
+
+func (s *Store) CreateSourceToken(description, scope string, expiresAt *time.Time, source string) (*models.ApiToken, string, error) {
+	if source != "" && (scope != "write" || !reportLabel.MatchString(source)) {
+		return nil, "", invalid("property source requires a write token and a valid source label")
+	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, "", fmt.Errorf("failed to generate token: %w", err)
@@ -24,13 +31,14 @@ func (s *Store) CreateToken(description, scope string, expiresAt *time.Time) (*m
 	tokenHash := hex.EncodeToString(hash[:])
 
 	token := &models.ApiToken{
-		ID:          uuid.New().String(),
-		TokenHash:   tokenHash,
-		Description: description,
-		Scope:       scope,
-		ExpiresAt:   expiresAt,
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
+		ID:             uuid.New().String(),
+		TokenHash:      tokenHash,
+		Description:    description,
+		PropertySource: source,
+		Scope:          scope,
+		ExpiresAt:      expiresAt,
+		CreatedAt:      time.Now(),
+		UpdatedAt:      time.Now(),
 	}
 	if err := s.db.Create(token).Error; err != nil {
 		return nil, "", err

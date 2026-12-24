@@ -34,6 +34,7 @@ type tcTokenCustomValue struct {
 }
 
 type tcTokenShape struct {
+	Property    *PropertyDefinition  `json:"property,omitempty"`
 	ID          string               `json:"id"`
 	FolderID    string               `json:"folder_id"`
 	Name        string               `json:"name"`
@@ -47,6 +48,7 @@ type tcTokenShape struct {
 // editable content.
 func TestCaseEditToken(tc *TestCase) string {
 	shape := tcTokenShape{
+		Property:    tc.Property,
 		ID:          tc.ID,
 		FolderID:    tc.FolderID,
 		Name:        tc.Name,

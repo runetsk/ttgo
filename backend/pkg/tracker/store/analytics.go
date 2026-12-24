@@ -36,7 +36,7 @@ func (s *Store) GetAnalyticsSummary(startDate, endDate time.Time, folderID strin
 			SUM(CASE WHEN rr.status IN ('PASS') THEN 1 ELSE 0 END) as pass,
 			SUM(CASE WHEN rr.status IN ('FAIL','ERROR') THEN 1 ELSE 0 END) as fail,
 			SUM(CASE WHEN rr.status IN ('SKIP','PENDING') THEN 1 ELSE 0 END) as skip
-		FROM run_results rr`)
+		FROM run_results rr`).Where("NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=rr.test_run_id)")
 
 	if folderID != "" {
 		q.Join("JOIN test_runs tr ON rr.test_run_id = tr.id")
@@ -87,7 +87,7 @@ func (s *Store) GetTrendData(startDate, endDate time.Time, folderID string) ([]T
 			SUM(CASE WHEN rr.status IN ('PASS') THEN 1 ELSE 0 END) as pass,
 			SUM(CASE WHEN rr.status IN ('FAIL','ERROR') THEN 1 ELSE 0 END) as fail,
 			SUM(CASE WHEN rr.status IN ('SKIP','PENDING') THEN 1 ELSE 0 END) as skip
-		FROM run_results rr`)
+		FROM run_results rr`).Where("NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=rr.test_run_id)")
 
 	if folderID != "" {
 		q.Join("JOIN test_runs tr ON rr.test_run_id = tr.id")

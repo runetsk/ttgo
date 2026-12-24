@@ -137,8 +137,8 @@ func (s *Store) UpdateRequirementChecked(r *models.Requirement, expectedToken st
 				}
 				return err
 			}
-			_ = s.store_logRequirementEvent(r.ID, "updated") //nolint:errcheck
-			return nil
+			// Use the writer already holding the SQLite lock.
+			return (&Store{db: tx}).store_logRequirementEvent(r.ID, "updated")
 		})
 	}
 	err := runWithBusyRetry(run)
@@ -340,6 +340,10 @@ type matrixQueryRow struct {
 // GetTraceabilityMatrix returns the full traceability matrix: every requirement
 // with its linked test cases and a computed CoverageSummary.
 func (s *Store) GetTraceabilityMatrix() (*models.MatrixResponse, error) {
+	signals, err := s.propertySignals()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.Raw(`
 		SELECT
 			r.id          AS requirement_id,
@@ -382,7 +386,7 @@ func (s *Store) GetTraceabilityMatrix() (*models.MatrixResponse, error) {
 		}
 		if q.TestCaseID != nil && *q.TestCaseID != "" {
 			mr.LinkedTestCases = append(mr.LinkedTestCases, models.LinkedTC{
-				TestCaseID:   *q.TestCaseID,
+				Signal: signals[*q.TestCaseID], TestCaseID: *q.TestCaseID,
 				TestCaseName: derefStr(q.TestCaseName),
 			})
 		}

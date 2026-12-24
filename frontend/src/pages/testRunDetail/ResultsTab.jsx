@@ -151,6 +151,7 @@ export default function ResultsTab({
     optionalColumnKeys,
 }) {
     const { startResize, resetColumnWidth, isResizing } = columnActions;
+    const imported = latestResults.some(r => r.property_report);
     const [expandedResults, setExpandedResults] = useState(new Set());
     const lastClickedRef = React.useRef(null);
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
@@ -443,6 +444,7 @@ export default function ResultsTab({
             ].map(opt => (
                 <button
                     key={opt.value}
+                    disabled={imported}
                     onClick={() => handleBulkUpdateStatus(opt.value)}
                     data-testid={`bulk-status-${opt.value}`}
                     style={{
@@ -488,6 +490,7 @@ export default function ResultsTab({
             </select>
             <div style={{ width: 1, height: 22, background: 'rgba(99,102,241,0.3)' }} />
             <button
+                disabled={imported}
                 onClick={handleBulkDelete}
                 data-testid="bulk-remove"
                 style={{
@@ -839,6 +842,7 @@ export default function ResultsTab({
                             </td>
                             <td>
                                 <select
+                                    disabled={imported}
                                     value={result.status}
                                     onClick={e => e.stopPropagation()}
                                     onChange={(e) => handleUpdateResult(result.id, e.target.value)}
@@ -1052,6 +1056,7 @@ export default function ResultsTab({
                                 <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                                 {result.test_case_id && (
                                     <button
+                                        disabled={imported}
                                         onClick={(e) => { e.stopPropagation(); handleRetryResult(result.id); }}
                                         title="Retry this test"
                                         style={{
@@ -1068,6 +1073,7 @@ export default function ResultsTab({
                                     </button>
                                 )}
                                 <button
+                                    disabled={imported}
                                     onClick={(e) => { e.stopPropagation(); handleDeleteResult(result.id); }}
                                     title="Remove from run"
                                     data-testid={`remove-result-button-${result.test_case_id}`}

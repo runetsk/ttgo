@@ -101,7 +101,7 @@ test.describe('Requirements CRUD', () => {
             // Each stat pill's text content is `${value}${label}` (value span + label span).
             const summary = page.locator('.glass-panel').first();
             await expect(summary.locator('div').filter({ hasText: /^2Total$/ })).toBeVisible();
-            await expect(summary.locator('div').filter({ hasText: /^0Covered$/ })).toBeVisible();
+            await expect(summary.locator('div').filter({ hasText: /^0Linked$/ })).toBeVisible();
             await expect(summary.locator('div').filter({ hasText: /^2Gaps$/ })).toBeVisible();
             await expect(summary.getByText('0%', { exact: true })).toBeVisible();
         });

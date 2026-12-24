@@ -1,0 +1,52 @@
+[
+  {
+    "case_id": "67b79000-b864-4d06-afd0-263a35a20b86",
+    "property": {
+      "rule": "Each distinct event earns exactly one cent, even after redelivery.",
+      "input_domain": "1–8 ordered deliveries with integer IDs from 0 to 49.",
+      "starting_state": "One account with zero credit and no recorded IDs.",
+      "expectation": "Final credit in cents equals the number of distinct input IDs.",
+      "goals": [
+        {
+          "key": "adjacent",
+          "definition": "Two consecutive deliveries share an ID.",
+          "minimum": 1
+        },
+        {
+          "key": "separated",
+          "definition": "An ID repeats after a different ID.",
+          "minimum": 1
+        }
+      ],
+      "rule_revision": "ccedf282e2c0dec6f4ddaddcc89a62918c736e502b4c23bc1caebc6295f2261d",
+      "goal_revision": "e2eb409b55e3f146f27e5356a1f1d81567cff419b8ad8eb125a9452d848520aa"
+    },
+    "historical_rule": false,
+    "historical_goals": false
+  },
+  {
+    "case_id": "64348698-6cba-40ff-af95-d694ae010334",
+    "property": {
+      "rule": "Storing and reading an integer preserves its exact value.",
+      "input_domain": "Canonical decimal strings for signed 64-bit integers.",
+      "starting_state": "An empty text field for each trial.",
+      "expectation": "The returned text equals the original input string.",
+      "goals": [
+        {
+          "key": "negative",
+          "definition": "The integer is negative.",
+          "minimum": 1
+        },
+        {
+          "key": "unsafe",
+          "definition": "The absolute value exceeds 9007199254740991.",
+          "minimum": 1
+        }
+      ],
+      "rule_revision": "e0878608f6880b8b513b1435a2476516922636bb87bec970128d7387979c3083",
+      "goal_revision": "822ec0acf3bdf59e86ded40ca12ebef5c623b39d30b085739fd1e47612c0177e"
+    },
+    "historical_rule": false,
+    "historical_goals": false
+  }
+]

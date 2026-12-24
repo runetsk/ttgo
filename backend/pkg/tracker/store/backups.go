@@ -63,6 +63,10 @@ func (s *Store) RestoreDatabase(source string) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var withdrawals []PropertyReceipt
+	if err := s.db.Where("removed_at IS NOT NULL").Order("removed_at ASC, run_id ASC").Find(&withdrawals).Error; err != nil {
+		return err
+	}
 
 	// Fold the WAL into the main file, then copy it as a rollback image. We cannot
 	// rely on the pre-restore safety backup for rollback: restoring an older
@@ -93,6 +97,9 @@ func (s *Store) RestoreDatabase(source string) error {
 
 	if err := s.reopenDatabase(path); err != nil {
 		return s.rollbackDatabase(path, rollbackPath, fmt.Errorf("restored database failed to open: %w", err))
+	}
+	if err := s.reapplyWithdrawals(withdrawals); err != nil {
+		return s.rollbackDatabase(path, rollbackPath, fmt.Errorf("could not reapply property withdrawals: %w", err))
 	}
 	if err := s.validateOpenDB(); err != nil {
 		return s.rollbackDatabase(path, rollbackPath, fmt.Errorf("restored database failed validation: %w", err))

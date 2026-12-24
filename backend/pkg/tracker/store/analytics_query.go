@@ -77,6 +77,7 @@ func (q *analyticsQuery) Build() (string, []interface{}) {
 // run_results table (e.g. "rr"). When folderID is non-empty a JOIN to test_runs is
 // added using a derived alias ("<alias>_tr") and a run_folder_id filter is applied.
 func (q *analyticsQuery) applyRunResultFilters(alias string, folderID string, startDate, endDate time.Time) *analyticsQuery {
+	q.Where(fmt.Sprintf("NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=%s.test_run_id)", alias))
 	if folderID != "" {
 		trAlias := alias + "_tr"
 		q.Join(fmt.Sprintf("JOIN test_runs %s ON %s.test_run_id = %s.id", trAlias, alias, trAlias))

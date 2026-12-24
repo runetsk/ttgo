@@ -481,7 +481,9 @@ export default function TestRunList({ selectedFolderId = null, onRunsLoaded }) {
                                         </Link>
                                     </td>
                                     {isVisible('status') && (
-                                        <td><span className={`status-badge ${run.status.toLowerCase()}`}>{run.status}</span></td>
+                                        <td>{run.property_report && run.status === 'PASS'
+                                            ? <span className="status-badge" style={{ color: 'var(--accent-yellow, #c08921)' }}>PASS · Review evidence</span>
+                                            : <span className={`status-badge ${run.status.toLowerCase()}`}>{run.status}</span>}</td>
                                     )}
                                     {isVisible('passed') && (
                                         <td><span data-testid={`run-passed-${run.id}`} style={{ color: 'var(--accent-green)', fontWeight: 600 }}>{stats.passed}</span></td>

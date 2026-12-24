@@ -15,6 +15,7 @@ func Mount(api *routegroup.Bundle, h *Handler, requireAuth routing.AuthMiddlewar
 	api.HandleFunc("PUT /tests/{id}", requireAuth("write", h.UpdateTest))
 	api.HandleFunc("DELETE /tests/{id}", requireAuth("write", h.DeleteTest))
 	api.HandleFunc("POST /tests/bulk-delete", requireAuth("write", h.BulkDeleteTests))
+	api.HandleFunc("POST /tests/resolve-properties", requireAuth("read", h.ResolveProperties))
 	api.HandleFunc("POST /tests/export", requireAuth("read", h.ExportTests))
 	api.HandleFunc("POST /tests/{id}/categories", requireAuth("write", h.AssignCategory))
 	api.HandleFunc("GET /tests/{id}/versions", requireAuth("read", h.ListVersions))

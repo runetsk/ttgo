@@ -1,3 +1,5 @@
+import { usePropertyMatrixRefresh } from '../hooks/usePropertyMatrixRefresh';
+import { signalText } from '../utils/propertyEvidence';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +21,7 @@ import { useAIGeneration } from '../contexts/AIGenerationContext';
 const COLUMN_DEFS = [
     { key: 'identifier', label: 'Identifier',  mandatory: false, defaultVisible: true, defaultWidth: 120 },
     { key: 'title',      label: 'Requirement', mandatory: true,  defaultVisible: true, defaultWidth: 400 },
-    { key: 'coverage',   label: 'Coverage',    mandatory: false, defaultVisible: true, defaultWidth: 160 },
+    { key: 'coverage',   label: 'Links',    mandatory: false, defaultVisible: true, defaultWidth: 160 },
 ];
 
 /**
@@ -113,6 +115,8 @@ export default function RequirementsPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only: aiGen is the whole AIGenerationContext value object, recreated every provider render, so including it would re-run this effect (and re-fetch requirements/matrix/configs) on every unrelated context change instead of once on mount
     }, []);
 
+    const matrixWarning = usePropertyMatrixRefresh(setMatrix);
+
     // ── Derived state ─────────────────────────────────────────────────────────
 
     /** Map reqId → { count: N, covered: bool } built from the traceability matrix */
@@ -121,7 +125,7 @@ export default function RequirementsPage() {
         if (matrix?.rows) {
             for (const row of matrix.rows) {
                 const count = row.linked_test_cases?.length ?? 0;
-                map[row.requirement_id] = { count, covered: count > 0 };
+                map[row.requirement_id] = { count, covered: count > 0, signals: row.linked_test_cases?.filter(tc => tc.property_signal).map(tc => tc.test_case_name + ' · ' + signalText(tc.property_signal)) };
             }
         }
         return map;
@@ -239,6 +243,7 @@ export default function RequirementsPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                 <div>
                     <h2 style={{ margin: 0, fontSize: '1.4rem' }}>Requirements</h2>
+                {matrixWarning}
                     <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                         Track and manage functional requirements linked to your test cases.
                     </p>
@@ -304,7 +309,7 @@ export default function RequirementsPage() {
                 >
                     <StatPill label="Total" value={stats.total} />
                     <StatDivider />
-                    <StatPill label="Covered" value={stats.covered} valueColor="var(--accent-green, #34d399)" />
+                    <StatPill label="Linked" value={stats.covered} valueColor="var(--accent-green, #34d399)" />
                     <StatDivider />
                     <StatPill label="Gaps" value={stats.gaps} valueColor={stats.gaps > 0 ? 'var(--accent-red, #f87171)' : 'var(--text-secondary)'} />
                     <div style={{ flex: 1, minWidth: 180, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -417,7 +422,7 @@ export default function RequirementsPage() {
                                 </th>
                                 {isVisible('coverage') && (
                                     <th className="col-resize-th" style={{ width: columnWidths['coverage'], textAlign: 'center' }}>
-                                        Coverage
+                                        Links
                                         <div className={`col-resize-handle${isResizing ? ' active' : ''}`} onMouseDown={(e) => startResize('coverage', e)} onDoubleClick={(e) => { e.stopPropagation(); resetColumnWidth('coverage'); }} />
                                     </th>
                                 )}
@@ -434,7 +439,7 @@ export default function RequirementsPage() {
                                         key={req.id}
                                         req={req}
                                         count={count}
-                                        covered={covered}
+                                        covered={covered} signals={cov?.signals}
                                         childCount={req.child_count || 0}
                                         selected={selectedIds.includes(req.id)}
                                         onToggleSelect={toggleSelect}
@@ -564,7 +569,7 @@ function StatDivider() {
     return <span style={{ color: 'var(--text-secondary)', opacity: 0.4 }}>·</span>;
 }
 
-function RequirementRow({ req, count, covered, childCount, selected, onToggleSelect, onEdit, onDelete, onResync, onUnlink, isVisible, onGenerateTests, aiEnabled }) {
+function RequirementRow({ req, count, covered, signals, childCount, selected, onToggleSelect, onEdit, onDelete, onResync, onUnlink, isVisible, onGenerateTests, aiEnabled }) {
     const navigate = useNavigate();
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -609,8 +614,8 @@ function RequirementRow({ req, count, covered, childCount, selected, onToggleSel
     }, [menuOpen]);
 
     const coverageBadge = covered
-        ? <span style={covBadge(true)}>✓ {count} test{count !== 1 ? 's' : ''}</span>
-        : <span style={covBadge(false)}>✗ Not covered</span>;
+        ? <span style={covBadge(true)}>Linked · {count} test{count !== 1 ? 's' : ''}</span>
+        : <span style={covBadge(false)}>Unlinked</span>;
 
     return (
         <tr
@@ -693,7 +698,7 @@ function RequirementRow({ req, count, covered, childCount, selected, onToggleSel
             {/* Coverage badge */}
             {isVisible('coverage') && (
                 <td style={{ textAlign: 'center', verticalAlign: 'middle' }}>
-                    {coverageBadge}
+                    {coverageBadge}{signals?.map((signal, index) => <div key={index}>{signal}</div>)}
                 </td>
             )}
 

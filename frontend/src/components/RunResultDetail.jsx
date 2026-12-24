@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import PropertyEvidence from './PropertyEvidence';
 import DefectLinkPanel from './DefectLinkPanel';
 import CommentsPanel from './CommentsPanel';
 import ScreenshotGallery from './ScreenshotGallery';
@@ -119,6 +120,8 @@ const RunResultDetail = ({ result, attempts }) => {
     return (
         <div data-testid="run-result-detail" style={{ padding: '12px 16px 16px', background: 'var(--bg-secondary)' }}>
 
+            {activeResult.property_report && activeResult.test_case_id &&
+                <PropertyEvidence caseID={activeResult.test_case_id} current={activeResult.test_case?.property} resultID={activeResult.id} />}
             {/* Timeline strip for multiple attempts */}
             {hasMultipleAttempts && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 14, paddingBottom: 14, borderBottom: '1px solid var(--border-color)' }}>
@@ -359,7 +362,7 @@ const RunResultDetail = ({ result, attempts }) => {
             </div>
 
             {/* Attach screenshots — manual evidence; appends to the gallery */}
-            {activeResult.id && (
+            {!activeResult.property_report && activeResult.id && (
                 <div style={{ marginBottom: 10 }}>
                     <label
                         data-testid="attach-screenshots"

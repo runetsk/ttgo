@@ -56,3 +56,23 @@ jobs:
         run: npm run build
       - name: reporter unit tests
         run: npm run test:unit
+
+  property-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+      - run: npm ci --prefix frontend
+      - run: python3 scripts/property-ci/pilot_kit.py --check
+      - run: npm ci --prefix scripts/property-ci
+      - run: npm test --prefix scripts/property-ci
+      - run: cd frontend && npx playwright install --with-deps chromium
+      - run: node scripts/property-ci/rehearse.mjs
+      - run: node --test scripts/property-ci/evidence.test.mjs

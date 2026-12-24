@@ -1,3 +1,4 @@
+import { signalText } from '../utils/propertyEvidence';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { requirements as reqApi, traceability as tracApi } from '../api';
@@ -144,6 +145,13 @@ export default function RequirementDetailPage() {
                 if (!signal?.aborted) setLoading(false);
             });
     }, [reqId]);
+
+    useSubscription('properties:*', () => {
+        tracApi.getMatrix().then(matrix => {
+            const row = matrix.rows.find(r => String(r.requirement_id) === String(reqId));
+            setLinkedTests(row?.linked_test_cases || []);
+        }).catch(() => {});
+    }, { debounceMs: 150 });
 
     // 018-websocket-realtime: subscribe to requirement updates
     const { registerRefresh, unregisterRefresh } = useWebSocket();
@@ -656,6 +664,7 @@ export default function RequirementDetailPage() {
                             >
                                 <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>🧪</span>
                                 {tc.test_case_name}
+                                {tc.property_signal && <small> · {signalText(tc.property_signal)}</small>}
                             </div>
                         ))}
                     </div>

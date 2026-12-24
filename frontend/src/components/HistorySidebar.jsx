@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { versions as versionsApi } from '../api';
+import { PropertyPreview } from './PropertyEditor';
 import RestoreConfirmDialog from './RestoreConfirmDialog';
 import SafeHTML from './shared/SafeHTML';
+import { parseEditConflict } from '../utils/editorDraft';
 import { stripHtml } from '../utils/htmlUtils';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -49,6 +51,13 @@ function computeChangeSummary(snapNew, snapOld) {
 
     if (stripHtml(snapNew.description) !== stripHtml(snapOld.description))
         chips.push({ type: 'field', label: 'Description' });
+
+    if (snapNew.property?.rule_revision !== snapOld.property?.rule_revision)
+        chips.push({ type: 'field', label: 'Rule' });
+    if (snapNew.property?.goal_revision !== snapOld.property?.goal_revision)
+        chips.push({ type: 'field', label: 'Goals' });
+    if (snapNew.property?.code_reference !== snapOld.property?.code_reference)
+        chips.push({ type: 'field', label: 'Code reference' });
 
     // ── Steps ─────────────────────────────────────────────────────────────────
     const stepsNew = snapNew.steps || [];
@@ -134,6 +143,15 @@ function SnapshotPreview({ version, onRestore, restoring }) {
                     <div style={styles.previewValue}>{snap.name || <em style={{ color: '#555' }}>—</em>}</div>
                 </div>
 
+                {snap.property && (
+                    <div style={styles.previewSection}>
+                        <PropertyPreview property={snap.property} />
+                        <div style={{ overflowWrap: 'anywhere', fontSize: '0.75rem' }}>
+                            Rule revision {snap.property.rule_revision}<br />
+                            Goal revision {snap.property.goal_revision}
+                        </div>
+                    </div>
+                )}
                 {(snap.categories || []).length > 0 && (
                     <div style={styles.previewSection}>
                         <div style={styles.previewLabel}>Categories</div>
@@ -187,7 +205,7 @@ function SnapshotPreview({ version, onRestore, restoring }) {
             </div>
 
             {/* restore button */}
-            <div style={styles.previewFooter}>
+            {onRestore && <div style={styles.previewFooter}>
                 <button
                     style={{ ...styles.restoreBtn, opacity: restoring ? 0.6 : 1 }}
                     onClick={() => onRestore(version)}
@@ -195,20 +213,19 @@ function SnapshotPreview({ version, onRestore, restoring }) {
                 >
                     {restoring ? 'Restoring…' : 'Restore this version'}
                 </button>
-            </div>
+            </div>}
         </div>
     );
 }
 
 // ─── Main component ──────────────────────────────────────────────────────────
 
-export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored }) {
+export default function HistorySidebar({ testCaseId, editToken, onClose, onTestCaseRestored, onRestoreConflict, readOnly, restoring, setRestoring }) {
     const [versionList, setVersionList]     = useState([]);
     const [loading, setLoading]             = useState(true);
     const [error, setError]                 = useState(null);
     const [selectedId, setSelectedId]       = useState(null);
     const [restoreTarget, setRestoreTarget] = useState(null);
-    const [restoring, setRestoring]         = useState(false);
     // Tracks whether a version list has ever loaded successfully, so fetchVersions
     // (below) can skip the full-loading spinner on refetches (avoids UI flicker on
     // restore/retry) without needing versionList itself as a dependency — reading
@@ -232,6 +249,7 @@ export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored
             setVersionList(data);
             // auto-select newest version
             if (data.length > 0) setSelectedId(id => id ?? data[0].id);
+            return data;
         } catch {
             if (seq === seqRef.current) setError('Failed to load history. Please try again.');
         } finally {
@@ -243,21 +261,22 @@ export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored
 
     // close on Escape
     useEffect(() => {
-        const handler = e => { if (e.key === 'Escape') onClose(); };
+        const handler = e => { if (!restoring && e.key === 'Escape') onClose(); };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    }, [onClose, restoring]);
 
     async function handleConfirmRestore(version) {
         setRestoring(true);
         try {
-            const updated = await versionsApi.restore(testCaseId, version.id);
-            setSelectedId(null); // reset so auto-select picks newest after refresh
-            await fetchVersions();
-            onTestCaseRestored?.(updated);
+            const updated = await versionsApi.restore(testCaseId, version.id, editToken);
+            setSelectedId(null);
+            const versions = await fetchVersions();
+            onTestCaseRestored(updated, versions ?? versionList);
             setRestoreTarget(null);
-        } catch {
-            // global axios interceptor shows toast
+        } catch (err) {
+            const latest = parseEditConflict(err, 'test');
+            if (latest) onRestoreConflict(latest);
         } finally {
             setRestoring(false);
         }
@@ -271,7 +290,7 @@ export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored
             <div
                 className="modal-overlay"
                 style={{ zIndex: 1500 }}
-                onClick={onClose}
+                onClick={restoring ? undefined : onClose}
             >
                 {/* Dialog — stop propagation so clicks inside don't close */}
                 <div style={styles.dialog} onClick={e => e.stopPropagation()}>
@@ -279,7 +298,7 @@ export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored
                     {/* Header */}
                     <div style={styles.header}>
                         <span style={styles.title}>Version History</span>
-                        <button style={styles.closeBtn} onClick={onClose} title="Close">✕</button>
+                        <button style={styles.closeBtn} disabled={restoring} onClick={onClose} title="Close">✕</button>
                     </div>
 
                     {/* Body */}
@@ -351,7 +370,7 @@ export default function HistorySidebar({ testCaseId, onClose, onTestCaseRestored
                             {selectedVersion ? (
                                 <SnapshotPreview
                                     version={selectedVersion}
-                                    onRestore={setRestoreTarget}
+                                    onRestore={readOnly || !editToken ? null : setRestoreTarget}
                                     restoring={restoring}
                                 />
                             ) : (

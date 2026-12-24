@@ -9,11 +9,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// buildSnapshot serializes the versioned fields of a TestCase (name, description, steps,
+// buildSnapshot serializes the versioned fields of a TestCase (kind, property, name, description, steps,
 // categories, custom_values) to the JSON snapshot format. The test case and all associations
 // must be preloaded (Steps, Categories, CustomValues.CustomFieldDef) before calling.
 func buildSnapshot(tc *models.TestCase) (string, error) {
 	snap := models.VersionSnapshot{
+		Kind:        tc.Kind,
+		Property:    tc.Property,
 		Name:        tc.Name,
 		Description: tc.Description,
 	}
@@ -89,8 +91,19 @@ func (s *Store) GetVersion(testCaseID, versionID string) (*models.TestCaseVersio
 // RestoreTestCase replaces the current test case content with the snapshot from the given version.
 // It creates a new "restore" version entry referencing the source version and returns the updated TestCase.
 func (s *Store) RestoreTestCase(testCaseID, versionID, userID, userName string) (*models.TestCase, error) {
+	return s.RestoreTestCaseChecked(testCaseID, versionID, userID, userName, "")
+}
+
+// RestoreTestCaseChecked returns the current case with ErrEditConflict when
+// another writer changed the editor's baseline before restore was confirmed.
+func (s *Store) RestoreTestCaseChecked(testCaseID, versionID, userID, userName, token string) (*models.TestCase, error) {
 	var restored *models.TestCase
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if current, err := checkCaseToken(tx, testCaseID, token); err != nil {
+			restored = current
+			return err
+		}
+
 		// 1. Fetch the target version.
 		var src models.TestCaseVersion
 		if err := tx.Where("id = ? AND test_case_id = ?", versionID, testCaseID).First(&src).Error; err != nil {
@@ -103,11 +116,16 @@ func (s *Store) RestoreTestCase(testCaseID, versionID, userID, userName string) 
 			return fmt.Errorf("failed to parse snapshot: %w", err)
 		}
 
-		// 3. Update the test case's name and description.
-		if err := tx.Model(&models.TestCase{}).Where("id = ?", testCaseID).Updates(map[string]interface{}{
-			"name":        snap.Name,
-			"description": snap.Description,
-		}).Error; err != nil {
+		// 3. Pre-property snapshots always describe examples.
+		if snap.Kind == "" {
+			snap.Kind = models.KindExample
+		}
+		restoredCase := &models.TestCase{ID: testCaseID, Kind: snap.Kind, Property: snap.Property}
+		updates := map[string]interface{}{"name": snap.Name, "description": snap.Description}
+		if err := patchDefinition(tx, restoredCase, updates, true); err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TestCase{}).Where("id = ?", testCaseID).Updates(updates).Error; err != nil {
 			return err
 		}
 

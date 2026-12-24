@@ -52,3 +52,11 @@ export function buildTestPageParams({ folderIds, search, columnFilters, sort, pa
 
     return params;
 }
+
+// Keep the order of explicit selections. The server returns matching IDs in
+// UUID order, which can differ from both the visible sort and the user's order.
+export function orderedMatchingIds(selected, matches) {
+    const remaining = new Set(matches);
+    const retained = selected.filter(id => remaining.delete(id));
+    return [...retained, ...remaining];
+}

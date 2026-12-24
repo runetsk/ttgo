@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { PropertyEditor, PropertyPreview } from './PropertyEditor';
+import PropertyEvidence from './PropertyEvidence';
+import { propertyError } from '../utils/property';
 import StepsEditor from './StepsEditor';
 import RichTextField from './RichTextField';
 import HistorySidebar from './HistorySidebar';
@@ -9,7 +12,7 @@ import { updateTest, getCustomFields, getTest, getFolderTree, listTestExecutions
 import { useCategories } from '../contexts/CategoriesContext';
 import { isFailureStatus } from '../utils/resultStatus';
 import { useAbortController } from '../hooks/useAbortController';
-import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { useLibraryDraft } from '../hooks/useUnsavedGuard';
 import { testCaseSnapshot, isDirty, reconcileRefresh, parseEditConflict } from '../utils/editorDraft';
 
 const DISCARD_MESSAGE = 'You have unsaved changes to this test case. Discard them?';
@@ -20,9 +23,33 @@ function editableOf(test) {
         name: test?.name ?? '',
         description: test?.description ?? '',
         steps: test?.steps ?? [],
+        property: test?.property ?? null,
         categories: test?.categories ?? [],
         customValues: test?.custom_values ?? [],
     };
+}
+
+// Show the values a reviewed save can replace, including changes that keep
+// the number of steps or categories the same. Render saved markup as text.
+function ConflictVersion({ label, value, folder, fieldDefs }) {
+    return (
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+            <div style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', fontSize: '0.7rem', marginBottom: 4 }}>{label}</div>
+            <div style={{ fontWeight: 600 }}>{value.name || <em>(no name)</em>}</div>
+            {folder && <div>Folder · {folder}</div>}
+            {value.property && <PropertyPreview property={value.property} />}
+            <div>Description · {value.description || <em>Empty</em>}</div>
+            <div>Categories · {value.categories.map(c => c.name || c.id).join(', ') || 'None'}</div>
+            {value.steps.map((step, index) => (
+                <div key={index}>Step {index + 1} · {step.action} → {step.expected_result}</div>
+            ))}
+            {value.customValues.map(cv => (
+                <div key={cv.custom_field_id}>
+                    {fieldDefs.find(field => field.id === cv.custom_field_id)?.name || cv.custom_field_id} · {String(cv.value ?? '')}
+                </div>
+            ))}
+        </div>
+    );
 }
 
 function formatRelative(iso) {
@@ -65,8 +92,21 @@ function parseFieldOptions(rawOptions) {
     return [];
 }
 
-export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, onTestLoad, folderMissing = false, inlinePane = false, paneWidth, onPaneResizeStart }) {
+// Drafts, conflict actions and open history belong to exactly one case.
+export default function TestCaseDetail(props) {
     const { testId } = useParams();
+    const id = props.test?.id || testId;
+    const [activeTab, setActiveTab] = useState('steps');
+    return <CaseEditor key={id} {...props} testId={id} activeTab={activeTab} setActiveTab={setActiveTab} />;
+}
+
+function CaseEditor({ testId, activeTab, setActiveTab, test: initialTest, onClose, onUpdate, onTestLoad, folderMissing = false, inlinePane = false, paneWidth, onPaneResizeStart }) {
+    const mounted = useRef(false);
+    const originalFolder = useRef(initialTest?.folder_id);
+    useLayoutEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
     const navigate = useNavigate();
 
     const [test, setTest] = useState(initialTest || null);
@@ -74,6 +114,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
 
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
+    const [property, setProperty] = useState(null);
     const [steps, setSteps] = useState([]);
     const [customValues, setCustomValues] = useState([]);
     const [fieldDefs, setFieldDefs] = useState([]);
@@ -87,7 +128,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     // same-record copy kept aside for the "Load latest" discard.
     const [baseline, setBaseline] = useState(null); // { id, editable, token }
     const [externallyChanged, setExternallyChanged] = useState(false);
-    const [latestServer, setLatestServer] = useState(null); // { editable, token } | null
+    const [latestServer, setLatestServer] = useState(null);
     // Set when a save is rejected with 409 edit_conflict: { latest } holds the
     // server's current test case (including its edit_token) for the comparison.
     const [editConflict, setEditConflict] = useState(null);
@@ -96,9 +137,9 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     const savingRef = useRef(false);
 
     const [saving, setSaving] = useState(false);
+    const [restoring, setRestoring] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [error, setError] = useState(null);
-    const [activeTab, setActiveTab] = useState('steps');
     const [versionHistory, setVersionHistory] = useState([]);
     const [linkedReqs, setLinkedReqs] = useState([]);
     const [linkedDefects, setLinkedDefects] = useState([]);
@@ -112,10 +153,6 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     const [moveFolderId, setMoveFolderId] = useState('');
     const [moving, setMoving] = useState(false);
     const getSignal = useAbortController();
-    // Tracks whether a test has ever loaded, so the load effect below can skip the
-    // loading spinner when switching between tests without needing `test` itself in
-    // its deps — `test` is set inside this same effect, so including it would loop.
-    const hasLoadedTestRef = useRef(false);
 
     // The id of the test being shown. `test` is fetched below, so `test?.id` only
     // catches up to `testId` one render later — depending on both would re-fire the
@@ -127,7 +164,6 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     useEffect(() => {
         if (!detailId) return;
         let cancelled = false;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- async load result: fetches this test's execution history
         setExecLoading(true);
         listTestExecutions(detailId)
             .then(data => { if (!cancelled) setExecutions(Array.isArray(data) ? data : []); })
@@ -140,7 +176,6 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     useEffect(() => {
         if (!detailId || !inlinePane) return;
         let cancelled = false;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- resets stale data before starting async version/requirement/defect fetches for the new test id
         setVersionHistory([]);
         setLinkedReqs([]);
         setLinkedDefects([]);
@@ -165,13 +200,10 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     useEffect(() => {
         if (testId && !initialTest) {
             const signal = getSignal();
-            // Only show loading spinner on first load, not when switching between tests
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- async load result: fetches the test record by id
-            if (!hasLoadedTestRef.current) setLoading(true);
             getTest(testId, { signal })
                 .then(t => {
                     if (signal.aborted) return;
-                    hasLoadedTestRef.current = true;
+                    originalFolder.current ??= t.folder_id;
                     setTest(t);
                     if (onTestLoad) onTestLoad(t);
                 })
@@ -184,7 +216,6 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                     if (!signal.aborted) setLoading(false);
                 });
         } else if (initialTest) {
-            hasLoadedTestRef.current = true;
             setTest(initialTest);
             setLoading(false);
             if (onTestLoad) onTestLoad(initialTest);
@@ -211,25 +242,26 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
             changed = r.externallyChanged;
         }
         if (adopt) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- async load result: seeds the editable draft from a newly loaded/adopted test record; fields stay user-editable afterward
             setName(server.name);
             setDescription(server.description);
             setSteps(server.steps);
+            setProperty(server.property);
             setCustomValues(server.customValues);
             setAssignedCategories(server.categories);
             setBaseline({ id: test.id, editable: server, token: test.edit_token || '' });
             setExternallyChanged(false);
             setLatestServer(null);
+            setEditConflict(null);
             setError(null);
         } else {
             setExternallyChanged(changed);
-            setLatestServer(changed ? { editable: server, token: test.edit_token || '' } : null);
+            setLatestServer(changed ? test : null);
         }
     }, [test]);
 
     const draftEditable = useMemo(
-        () => ({ name, description, steps, categories: assignedCategories, customValues }),
-        [name, description, steps, assignedCategories, customValues],
+        () => ({ name, description, steps, property, categories: assignedCategories, customValues }),
+        [name, description, steps, property, assignedCategories, customValues],
     );
     const dirty = useMemo(
         () => (baseline ? isDirty(testCaseSnapshot(baseline.editable), testCaseSnapshot(draftEditable)) : false),
@@ -242,7 +274,10 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     useEffect(() => { savingRef.current = saving; }, [saving]);
 
     // Warn before a navigation would drop unsaved edits.
-    useUnsavedGuard(dirty, DISCARD_MESSAGE);
+    const busy = saving || moving || restoring;
+    const confirmedClose = useLibraryDraft(dirty || busy, busy
+        ? 'A change is being saved and may still complete. Leave this page?'
+        : DISCARD_MESSAGE);
 
     // Fetch folder list when this test is orphaned so user can pick a new folder
     useEffect(() => {
@@ -259,14 +294,24 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     }, [folderMissing]);
 
     const handleMove = () => {
-        if (!moveFolderId) return;
+        if (!moveFolderId || busy || !baseline) return;
         setMoving(true);
-        updateTest({ ...test, folder_id: moveFolderId })
+        updateTest({ id: test.id, folder_id: moveFolderId, expected_edit_token: baseline?.token })
             .then(savedTest => {
+                if (!mounted.current) return;
+                // A token-checked move changes the folder, outside the draft.
+                // Preserve any local edits and use the new token for their save.
+                setBaseline(previous => ({ ...previous, token: savedTest.edit_token }));
                 setTest(savedTest);
                 if (onTestLoad) onTestLoad(savedTest);
             })
-            .catch(() => setMoving(false));
+            .catch(err => {
+                if (!mounted.current) return;
+                const latest = parseEditConflict(err, 'test');
+                if (latest?.id === test.id) setEditConflict({ latest });
+                else setError(err.response?.data?.error || err.message || 'Failed to move');
+            })
+            .finally(() => { if (mounted.current) setMoving(false); });
     };
 
     const handleCustomValueChange = (fieldId, value) => {
@@ -304,9 +349,16 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
         setName(editable.name);
         setDescription(editable.description);
         setSteps(editable.steps);
+        setProperty(editable.property);
         setCustomValues(editable.customValues);
         setAssignedCategories(editable.categories);
-        setBaseline({ id: test.id, editable, token: token || '' });
+        // A restore also sets test. Its seed effect must see the new draft and
+        // baseline together, even before the passive ref effects have run.
+        const next = { id: test.id, editable, token: token || '' };
+        draftRef.current = editable;
+        baselineRef.current = next;
+        setBaseline(next);
+        setError(null);
         setExternallyChanged(false);
         setLatestServer(null);
         setEditConflict(null);
@@ -315,14 +367,22 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
     // submit saves the current draft against expectedToken. On 409 edit_conflict it
     // opens the comparison panel instead of overwriting the other change.
     const submit = (expectedToken) => {
+        if (busy || !baseline || baseline.id !== test.id) return;
+        if (property && !test.property_read_only) {
+            const message = propertyError(property);
+            if (message) return setError(message);
+        }
         setSaving(true);
         setError(null);
 
         const updatedTest = {
-            ...test,
+            // Folder changes are explicit moves. Never replay an old folder
+            // when accepting a newer edit token after a conflict.
+            id: test.id,
             name,
             description,
             steps,
+            property: test.property_read_only ? undefined : property,
             custom_values: customValues,
             categories: assignedCategories,
             expected_edit_token: expectedToken,
@@ -330,21 +390,23 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
 
         updateTest(updatedTest)
             .then(savedTest => {
-                // Advance the baseline (incl. its new token) to the saved response so
-                // the editor is clean before it closes.
-                setBaseline({ id: savedTest?.id ?? test.id, editable: editableOf(savedTest), token: savedTest?.edit_token || '' });
-                setExternallyChanged(false);
-                setLatestServer(null);
-                setEditConflict(null);
+                if (!mounted.current) return;
+                // Another draft may veto navigation. Leave the editor usable
+                // with the server's saved revisions even when it stays open.
+                setSaving(false);
+                savingRef.current = false;
+                setTest(savedTest);
+                adoptEditable(editableOf(savedTest), savedTest.edit_token);
                 if (onUpdate) onUpdate(savedTest);
-                closeNow();
+                closeNow(savedTest.folder_id);
             })
             .catch(err => {
+                if (!mounted.current) return;
                 const latest = parseEditConflict(err, 'test');
-                if (latest) {
+                if (latest?.id === test.id) {
                     setEditConflict({ latest });
                 } else {
-                    setError(err.message || "Failed to save");
+                    setError(err.response?.data?.error || err.message || "Failed to save");
                 }
                 setSaving(false);
             });
@@ -354,32 +416,75 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
 
     // closeNow closes unconditionally; handleClose guards it behind a discard
     // confirmation when there are unsaved edits (Cancel, ×, overlay dismissal).
-    const closeNow = () => {
+    const closeNow = (folderId = test?.folder_id) => confirmedClose(() => {
         if (onClose) {
-            onClose(test?.folder_id);
+            onClose(folderId, originalFolder.current);
         } else {
             navigate('/');
         }
-    };
+    });
 
     const handleClose = () => {
+        if (busy || showHistory) return;
         if (dirty && !window.confirm(DISCARD_MESSAGE)) return;
         closeNow();
     };
 
-    const handleLoadLatest = () => {
-        const src = latestServer || (baseline ? { editable: baseline.editable, token: baseline.token } : null);
-        if (!src) return;
-        adoptEditable(src.editable, src.token);
+    const loadLatest = latest => {
+        setTest(latest);
+        adoptEditable(editableOf(latest), latest.edit_token);
+        if (onTestLoad && latest.folder_id !== test.folder_id) onTestLoad(latest);
     };
 
-    // Conflict-panel actions.
-    const conflictUseLatest = () => adoptEditable(editableOf(editConflict.latest), editConflict.latest.edit_token || '');
-    const conflictKeepEditing = () => setEditConflict(null);
+    const conflictKeepEditing = () => {
+        setLatestServer(editConflict.latest);
+        setExternallyChanged(true);
+        setEditConflict(null);
+    };
     const conflictSaveReviewed = () => submit(editConflict.latest.edit_token || '');
 
+    if (loading && inlinePane) {
+        return <aside className="detail-pane" data-testid="test-detail-pane" style={{ width: paneWidth }} aria-busy="true">
+            <div style={{ padding: 24 }}>Loading...</div>
+        </aside>;
+    }
     if (loading) return <div style={{ padding: 24 }}>Loading...</div>;
     if (!test && !loading) return <div style={{ padding: 24 }}>Test not found</div>;
+
+    const definitionEditor = test.kind === 'property'
+        ? property && baseline?.id === test.id && (
+            <>
+            <PropertyEvidence caseID={test.id} current={test.property} />
+            <PropertyEditor value={property} onChange={setProperty} caseId={test.id}
+                dirty={dirty || !!editConflict || externallyChanged} readOnly={test.property_read_only} />
+            </>
+        )
+        : <StepsEditor steps={steps} onChange={setSteps} />;
+
+    const handleRestore = (updated, versions) => {
+        if (!mounted.current || updated.id !== test.id) return;
+        setVersionHistory(versions);
+        setTest(updated);
+        adoptEditable(editableOf(updated), updated.edit_token);
+        if (onUpdate) onUpdate(updated);
+    };
+
+    const history = showHistory && test.id && (
+        <HistorySidebar
+            testCaseId={test.id}
+            restoring={restoring}
+            setRestoring={setRestoring}
+            editToken={baseline?.token}
+            onClose={() => setShowHistory(false)}
+            onTestCaseRestored={handleRestore}
+            onRestoreConflict={latest => {
+                if (latest.id !== test.id) return;
+                setShowHistory(false);
+                setEditConflict({ latest, restore: true });
+            }}
+            readOnly={test.property_read_only}
+        />
+    );
 
     const changedNotice = externallyChanged ? (
         <div
@@ -393,13 +498,13 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
             }}
         >
             <span>This test case changed on the server. Your unsaved edits are kept.</span>
-            <button className="action-btn" style={{ fontSize: '0.8rem' }} onClick={handleLoadLatest} disabled={saving}>
+            <button className="action-btn" style={{ fontSize: '0.8rem' }} onClick={() => loadLatest(latestServer)} disabled={saving}>
                 Load latest
             </button>
         </div>
     ) : null;
 
-    const conflictNotice = editConflict ? (
+    const conflictNotice = editConflict?.latest.id === test.id ? (
         <div
             data-testid="test-case-edit-conflict"
             style={{
@@ -408,26 +513,21 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
             }}
         >
             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-red, #f87171)', marginBottom: 6 }}>
-                This test case changed since you opened it
+                {editConflict.restore
+                    ? 'Restore paused because the case changed. Use latest, then reopen History to restore.'
+                    : 'This test case changed since you opened it'}
             </div>
+            {!editConflict.restore && <p>Saving your version replaces the server values below and keeps the current server folder.</p>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: '0.8rem', marginBottom: 12 }}>
-                <div>
-                    <div style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', fontSize: '0.7rem', marginBottom: 4 }}>Your edits</div>
-                    <div style={{ fontWeight: 600 }}>{name || <em>(no name)</em>}</div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{steps.length} step{steps.length === 1 ? '' : 's'} · {assignedCategories.length} categor{assignedCategories.length === 1 ? 'y' : 'ies'}</div>
-                </div>
-                <div>
-                    <div style={{ textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', fontSize: '0.7rem', marginBottom: 4 }}>Latest on server</div>
-                    <div style={{ fontWeight: 600 }}>{editConflict.latest.name || <em>(no name)</em>}</div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
-                        {(editConflict.latest.steps || []).length} step{(editConflict.latest.steps || []).length === 1 ? '' : 's'} · {(editConflict.latest.categories || []).length} categor{(editConflict.latest.categories || []).length === 1 ? 'y' : 'ies'}
-                    </div>
-                </div>
+                <ConflictVersion label="Your edits" value={draftEditable} fieldDefs={fieldDefs}
+                    folder={test.folder_id !== editConflict.latest.folder_id && test.folder_id} />
+                <ConflictVersion label="Latest on server" value={editableOf(editConflict.latest)} fieldDefs={fieldDefs}
+                    folder={test.folder_id !== editConflict.latest.folder_id && editConflict.latest.folder_id} />
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button className="action-btn" style={{ fontSize: '0.8rem' }} onClick={conflictUseLatest} disabled={saving}>Use latest</button>
+                <button className="action-btn" style={{ fontSize: '0.8rem' }} onClick={() => loadLatest(editConflict.latest)} disabled={saving}>Use latest</button>
                 <button className="action-btn" style={{ fontSize: '0.8rem' }} onClick={conflictKeepEditing} disabled={saving}>Keep editing</button>
-                <button className="primary-btn" style={{ fontSize: '0.8rem' }} onClick={conflictSaveReviewed} disabled={saving}>Save reviewed version</button>
+                {!editConflict.restore && <button className="primary-btn" style={{ fontSize: '0.8rem' }} onClick={conflictSaveReviewed} disabled={saving}>Save reviewed version</button>}
             </div>
         </div>
     ) : null;
@@ -575,7 +675,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                     />
                 </div>
 
-                <StepsEditor steps={steps} onChange={setSteps} />
+                {definitionEditor}
 
                 {/* ── Linked Requirements panel (007-req-traceability) ── */}
                 {test?.id && <RequirementLinkPanel testCaseId={test.id} />}
@@ -586,7 +686,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                 {/* ── Latest Executions ── */}
                 <div style={{ marginTop: 20 }}>
                     <h4 style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', margin: '0 0 8px' }}>
-                        Latest Executions
+                        {property ? 'Run history · includes manual results' : 'Latest Executions'}
                         {executions.length > 0 && <span style={{ opacity: 0.6, marginLeft: 6 }}>({executions.length})</span>}
                     </h4>
                     {execLoading && <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '4px 0' }}>Loading…</p>}
@@ -651,19 +751,6 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                 </button>
             </footer>
 
-            {showHistory && test?.id && (
-                <HistorySidebar
-                    testCaseId={test.id}
-                    onClose={() => setShowHistory(false)}
-                    onTestCaseRestored={(updated) => {
-                        setTest(updated);
-                        setName(updated.name || '');
-                        setDescription(updated.description || '');
-                        setSteps(updated.steps || []);
-                        if (onUpdate) onUpdate(updated);
-                    }}
-                />
-            )}
         </>
     );
 
@@ -679,7 +766,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
 
         const defects = executions.filter(e => e.defect_type && e.defect_type !== '');
         const tabs = [
-            { k: 'steps',          l: 'Steps',          n: steps.length },
+            test.kind === 'property' ? { k: 'steps', l: 'Property' } : { k: 'steps', l: 'Steps', n: steps.length },
             { k: 'runs',           l: 'Runs',           n: totalRuns },
             { k: 'defects',        l: 'Defects',        n: defects.length },
             { k: 'linked-defects', l: 'Linked Defects', n: linkedDefects.length },
@@ -722,7 +809,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                     />
                 )}
 
-                <div key={test?.id || 'empty'} className="detail-pane-content-fade">
+                <div className="detail-pane-content-fade" inert={busy || showHistory} aria-busy={busy}>
                 <div className="detail-pane-header">
                     <div className="detail-pane-header-top">
                         {shortId && <span className="detail-pane-id-pill">{shortId}</span>}
@@ -845,7 +932,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                                     placeholder="Add description…"
                                 />
                             </div>
-                            <StepsEditor steps={steps} onChange={setSteps} />
+                            {definitionEditor}
 
                             {fieldDefs.length > 0 && (
                                 <div className="detail-pane-custom-card">
@@ -895,7 +982,9 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
 
                     {activeTab === 'runs' && (
                         <>
-                            <div className="detail-pane-runs-summary">
+                            {property ? (
+                                <p className="property-note">Run history includes manual results. See the Property tab for automated evidence.</p>
+                            ) : <div className="detail-pane-runs-summary">
                                 <div>
                                     <div className="detail-pane-section-label" style={{ marginBottom: 2 }}>Pass rate</div>
                                     <div className="detail-pane-runs-rate" style={{ color: passColor }}>
@@ -925,7 +1014,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </div>}
 
                             {execLoading && <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Loading…</p>}
                             {!execLoading && totalRuns === 0 && (
@@ -1074,19 +1163,7 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
                 </footer>
                 </div>
 
-                {showHistory && test?.id && (
-                    <HistorySidebar
-                        testCaseId={test.id}
-                        onClose={() => setShowHistory(false)}
-                        onTestCaseRestored={(updated) => {
-                            setTest(updated);
-                            setName(updated.name || '');
-                            setDescription(updated.description || '');
-                            setSteps(updated.steps || []);
-                            if (onUpdate) onUpdate(updated);
-                        }}
-                    />
-                )}
+                {history}
             </aside>
         );
     }
@@ -1096,20 +1173,24 @@ export default function TestCaseDetail({ test: initialTest, onClose, onUpdate, o
             <div className="modal-overlay" onClick={handleClose}>
                 <div
                     className="modal-content"
+                    inert={busy || showHistory}
+                    aria-busy={busy}
                     onClick={e => e.stopPropagation()}
                     style={{ width: '800px', maxWidth: '90vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
                 >
                     {content}
                 </div>
+                {history}
             </div>
         );
     }
 
     return (
         <div className="glass-panel" style={{ flex: 1, marginTop: 24, display: 'flex', flexDirection: 'column', height: '100%', padding: 0, overflow: 'hidden' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 24 }}>
+            <div inert={busy || showHistory} aria-busy={busy} style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 24 }}>
                 {content}
             </div>
+            {history}
         </div>
     );
 }

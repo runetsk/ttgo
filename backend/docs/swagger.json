@@ -2745,7 +2745,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/ttgo_internal_api_ai.DefectAssistRequest"
+                            "$ref": "#/definitions/internal_api_ai.DefectAssistRequest"
                         }
                     }
                 ],
@@ -2753,7 +2753,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/ttgo_internal_api_ai.DefectAssistResponse"
+                            "$ref": "#/definitions/internal_api_ai.DefectAssistResponse"
                         }
                     },
                     "400": {
@@ -3628,6 +3628,237 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/property-findings/{id}/decisions": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Record a signed-in reviewer's finding disposition",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Finding ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision and supporting result",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.ReviewInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/property-history/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Read property history without inline examples",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Property case ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyHistory"
+                        }
+                    }
+                }
+            }
+        },
+        "/property-reports/{id}/impact": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Preview a property withdrawal and dependent replays",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.RemovalImpact"
+                        }
+                    }
+                }
+            }
+        },
+        "/property-reports/{id}/remove": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Remove a report and dependent replays (admin session)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Removal reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "reason": {
+                                    "type": "string"
+                                },
+                                "revision": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/property-results/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Read a saved synthetic example for review or direct replay",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Original result ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyEvidence"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/property-results/{id}/retire": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Retire the current property exploration for a source and environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Latest exploration result ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Retirement reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "reason": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     }
                 }
             }
@@ -5065,7 +5296,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/ttgo_internal_api_ai.SemanticMergeView"
+                            "$ref": "#/definitions/internal_api_ai.SemanticMergeView"
                         }
                     },
                     "404": {
@@ -5453,6 +5684,105 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/runs/property-reports": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Import one immutable exploration or direct replay",
+                "parameters": [
+                    {
+                        "description": "Property report schema 1",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyReport"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyReceipt"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyReceipt"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -8317,8 +8647,14 @@
                                 "folder_id": {
                                     "type": "string"
                                 },
+                                "kind": {
+                                    "type": "string"
+                                },
                                 "name": {
                                     "type": "string"
+                                },
+                                "property": {
+                                    "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
                                 },
                                 "steps": {
                                     "type": "array",
@@ -8339,6 +8675,15 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -8593,6 +8938,9 @@
                                 "offset": {
                                     "type": "integer"
                                 },
+                                "property_authoring": {
+                                    "type": "boolean"
+                                },
                                 "tests": {
                                     "type": "array",
                                     "items": {
@@ -8616,6 +8964,55 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tests/resolve-properties": {
+            "post": {
+                "description": "Matches each exact case and revision pair in request order. Returns the case name and the pinned definition. For historical pairs, current_property includes the current definition from the same transaction.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tests"
+                ],
+                "summary": "Resolve saved property bindings without recording results",
+                "parameters": [
+                    {
+                        "description": "Saved bindings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyBinding"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/ttgo_pkg_tracker_store.ResolvedProperty"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -8709,11 +9106,20 @@
                                 "description": {
                                     "type": "string"
                                 },
+                                "expected_edit_token": {
+                                    "type": "string"
+                                },
                                 "folder_id": {
+                                    "type": "string"
+                                },
+                                "kind": {
                                     "type": "string"
                                 },
                                 "name": {
                                     "type": "string"
+                                },
+                                "property": {
+                                    "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
                                 },
                                 "steps": {
                                     "type": "array",
@@ -8739,6 +9145,22 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "500": {
@@ -9097,6 +9519,83 @@
                 }
             }
         },
+        "/tests/{id}/versions/{vid}/restore": {
+            "post": {
+                "description": "Provide the current edit token to reject a stale restore. Omitting it retains the legacy unconditional restore.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tests"
+                ],
+                "summary": "Restore a saved test case",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Test case ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version ID",
+                        "name": "vid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Edit precondition",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "expected_edit_token": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_models.TestCase"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/tokens": {
             "get": {
                 "description": "Return all API tokens",
@@ -9148,6 +9647,9 @@
                             "type": "object",
                             "properties": {
                                 "description": {
+                                    "type": "string"
+                                },
+                                "property_source": {
                                     "type": "string"
                                 },
                                 "scope": {
@@ -10981,6 +11483,54 @@
                 }
             }
         },
+        "ttgo_pkg_tracker_models.PropertyDefinition": {
+            "type": "object",
+            "properties": {
+                "code_reference": {
+                    "type": "string"
+                },
+                "expectation": {
+                    "type": "string"
+                },
+                "goal_revision": {
+                    "type": "string",
+                    "readOnly": true
+                },
+                "goals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyGoal"
+                    }
+                },
+                "input_domain": {
+                    "type": "string"
+                },
+                "rule": {
+                    "type": "string"
+                },
+                "rule_revision": {
+                    "type": "string",
+                    "readOnly": true
+                },
+                "starting_state": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_models.PropertyGoal": {
+            "type": "object",
+            "properties": {
+                "definition": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "minimum": {
+                    "type": "integer"
+                }
+            }
+        },
         "ttgo_pkg_tracker_models.Requirement": {
             "type": "object",
             "properties": {
@@ -11325,6 +11875,9 @@
                 "os": {
                     "type": "string"
                 },
+                "property_report": {
+                    "type": "boolean"
+                },
                 "screenshots": {
                     "description": "Artifacts",
                     "type": "string"
@@ -11596,6 +12149,13 @@
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "example",
+                        "property"
+                    ]
+                },
                 "linked_requirements": {
                     "description": "Populated on demand by store.ListRequirementsByTestCase — not persisted.",
                     "type": "array",
@@ -11609,6 +12169,12 @@
                 "open_defect_count": {
                     "description": "008-jira-integration: populated on demand by GetFolderTree — not persisted.",
                     "type": "integer"
+                },
+                "property": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
+                },
+                "property_read_only": {
+                    "type": "boolean"
                 },
                 "reverification_flagged": {
                     "description": "Set true when the test case has at least one linked defect and every one of them is\nfixed-or-closed, i.e. the test is ready to be retested. \"fixed\" counts as resolved\nalongside \"closed\" so the signal fires when QA wants it — before the defect is\nclosed, not after. Recomputed by store.recomputeReverification on every defect\nstatus change, link and unlink; persists until manually dismissed via\nDELETE /api/tests/{id}/reverification-flag.",
@@ -11678,6 +12244,9 @@
                 },
                 "product_bug_count": {
                     "type": "integer"
+                },
+                "property_report": {
+                    "type": "boolean"
                 },
                 "retried_count": {
                     "description": "Retry stats (not persisted, populated by GetTestRun/GetTestRuns)",
@@ -12175,6 +12744,453 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.Exploration": {
+            "type": "object",
+            "properties": {
+                "accepted": {
+                    "type": "integer"
+                },
+                "budget": {
+                    "type": "integer"
+                },
+                "discarded": {
+                    "type": "integer"
+                },
+                "goals": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "interrupted": {
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reduction": {
+                    "type": "string"
+                },
+                "seed": {
+                    "type": "integer"
+                },
+                "shrinks": {
+                    "type": "integer"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.FindingTransition": {
+            "type": "object",
+            "properties": {
+                "finding_id": {
+                    "type": "string"
+                },
+                "next": {
+                    "type": "string"
+                },
+                "previous": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyBinding": {
+            "type": "object",
+            "properties": {
+                "case_id": {
+                    "type": "string"
+                },
+                "goal_revision": {
+                    "type": "string"
+                },
+                "rule_revision": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyDecision": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "type": "string"
+                },
+                "actor_name": {
+                    "type": "string"
+                },
+                "build": {
+                    "type": "string"
+                },
+                "comparison_reason": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "finding_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "previous_decision": {
+                    "type": "integer"
+                },
+                "primary_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "result_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyEvidence": {
+            "type": "object",
+            "properties": {
+                "build": {
+                    "type": "string"
+                },
+                "case_id": {
+                    "type": "string"
+                },
+                "comparison": {
+                    "type": "string"
+                },
+                "definition": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
+                },
+                "environment": {
+                    "type": "string"
+                },
+                "executed_at": {
+                    "type": "string"
+                },
+                "execution": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyExecution"
+                },
+                "finding_id": {
+                    "type": "string"
+                },
+                "has_example": {
+                    "type": "boolean"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "publisher": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "type": "string"
+                },
+                "removal_reason": {
+                    "type": "string"
+                },
+                "removed": {
+                    "type": "boolean"
+                },
+                "removed_at": {
+                    "type": "string"
+                },
+                "removed_by": {
+                    "type": "string"
+                },
+                "replay_of": {
+                    "type": "string"
+                },
+                "report_id": {
+                    "type": "string"
+                },
+                "result_id": {
+                    "type": "string"
+                },
+                "retired_at": {
+                    "type": "string"
+                },
+                "retired_by": {
+                    "type": "string"
+                },
+                "retirement_reason": {
+                    "type": "string"
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "scope_rule": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyExecution": {
+            "type": "object",
+            "properties": {
+                "actual_omitted": {
+                    "type": "boolean"
+                },
+                "case_id": {
+                    "type": "string"
+                },
+                "check": {
+                    "type": "string"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "example": {
+                    "type": "object"
+                },
+                "executions": {
+                    "type": "integer"
+                },
+                "exploration": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_store.Exploration"
+                },
+                "failure_type": {
+                    "type": "string"
+                },
+                "framework": {
+                    "type": "string"
+                },
+                "generator": {
+                    "type": "string"
+                },
+                "goal_revision": {
+                    "type": "string"
+                },
+                "original_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "rule_revision": {
+                    "type": "string"
+                },
+                "setup": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_models.ExecutionStatus"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyFinding": {
+            "type": "object",
+            "properties": {
+                "case_id": {
+                    "type": "string"
+                },
+                "decision_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_failure": {
+                    "type": "string"
+                },
+                "last_report": {
+                    "type": "string"
+                },
+                "primary_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "support_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyHistory": {
+            "type": "object",
+            "properties": {
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyDecision"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyEvidence"
+                    }
+                },
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyFinding"
+                    }
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyReceipt": {
+            "type": "object",
+            "properties": {
+                "received_at": {
+                    "type": "string"
+                },
+                "report_id": {
+                    "type": "string"
+                },
+                "result_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_models.ExecutionStatus"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.PropertyReport": {
+            "type": "object",
+            "properties": {
+                "build": {
+                    "type": "string"
+                },
+                "environment": {
+                    "type": "string"
+                },
+                "executed_at": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "report_id": {
+                    "type": "string"
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.PropertyExecution"
+                    }
+                },
+                "schema": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.RemovalImpact": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.RemovalItem"
+                    }
+                },
+                "revision": {
+                    "type": "string"
+                },
+                "transitions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ttgo_pkg_tracker_store.FindingTransition"
+                    }
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.RemovalItem": {
+            "type": "object",
+            "properties": {
+                "build": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "result_id": {
+                    "type": "string"
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "support": {
+                    "type": "string"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.ResolvedProperty": {
+            "type": "object",
+            "properties": {
+                "case_id": {
+                    "type": "string"
+                },
+                "case_name": {
+                    "type": "string"
+                },
+                "current_property": {
+                    "description": "Only included for historical pairs. Otherwise Property is already current.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
+                        }
+                    ]
+                },
+                "historical_goals": {
+                    "type": "boolean"
+                },
+                "historical_rule": {
+                    "type": "boolean"
+                },
+                "property": {
+                    "$ref": "#/definitions/ttgo_pkg_tracker_models.PropertyDefinition"
+                }
+            }
+        },
+        "ttgo_pkg_tracker_store.ReviewInput": {
+            "type": "object",
+            "properties": {
+                "comparison_reason": {
+                    "type": "string"
+                },
+                "previous_decision": {
+                    "type": "integer"
+                },
+                "primary_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "result_id": {
+                    "type": "string"
+                },
+                "state": {
                     "type": "string"
                 }
             }

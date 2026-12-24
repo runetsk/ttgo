@@ -1,0 +1,18 @@
+LIVE · local TTGO
+Bindings source .dev/property-pilot/pilot-bindings.json
+Event credit 67b79000-b864-4d06-afd0-263a35a20b86
+Integer round trip 64348698-6cba-40ff-af95-d694ae010334
+Event credit historical_rule false historical_goals false
+Integer round trip historical_rule false historical_goals false
+Credit at 5 historical_rule false historical_goals true
+Both starters are current. Credit minimum 5 resolves as historical.
+Check, setup and generator identities match the kit.
+credit replay A reproduced {"input":[0,1,0],"expected":2,"actual":3,"cause":"mismatch"}
+credit replay B passed on build {"input":[0,1,0],"expected":2,"actual":2,"cause":null}
+credit fresh B 1000 PASS { adjacent: 63, separated: 102 }
+integer replay A reproduced {"input":"30023997515803311","expected":"30023997515803311","actual":"30023997515803310","cause":"mismatch"}
+integer replay B passed on build {"input":"30023997515803311","expected":"30023997515803311","actual":"30023997515803311","cause":null}
+integer fresh B 1000 PASS { negative: 515, unsafe: 826 }
+Original bindings match the starters. Synthetic checks matched expected outcomes.
+Fresh goal counts checked against original minima of 1 only. No run was evaluated against 5.
+QA and engineering must review whether the code implements the intended rules.

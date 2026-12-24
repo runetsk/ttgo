@@ -76,7 +76,7 @@ func (s *Store) DetectFlakyTestsSwitchMethod(startDate, endDate time.Time, folde
 
 	q := newAnalyticsQuery("SELECT DISTINCT rr.test_case_id FROM run_results rr")
 	q.applyRunResultFilters("rr", folderID, startDate, endDate)
-	q.Where("rr.test_case_id IS NOT NULL")
+	q.Where("rr.test_case_id IS NOT NULL AND rr.test_case_id NOT IN (SELECT id FROM test_cases WHERE kind='property')")
 	testCaseQuery, args := q.Build()
 
 	var testCaseIDs []string

@@ -22,7 +22,7 @@ func (s *Store) DetectFlakyTests(threshold float64) ([]models.FlakyStat, error) 
 			datetime('now') as created_at
 		FROM (
 			SELECT test_case_id, status, ROW_NUMBER() OVER (PARTITION BY test_case_id ORDER BY start_time DESC) as rn
-			FROM run_results WHERE test_case_id IS NOT NULL
+			FROM run_results WHERE test_case_id IS NOT NULL AND test_case_id NOT IN (SELECT id FROM test_cases WHERE kind='property')
 		) recent
 		WHERE rn <= 50
 		GROUP BY test_case_id
@@ -39,7 +39,7 @@ func (s *Store) DetectFlakyTests(threshold float64) ([]models.FlakyStat, error) 
 	}
 
 	var stats []models.FlakyStat
-	if err := s.db.Where("is_flaky = ?", true).Order("failure_rate DESC").Find(&stats).Error; err != nil {
+	if err := s.db.Where("is_flaky = ? AND test_case_id NOT IN (SELECT id FROM test_cases WHERE kind='property')", true).Order("failure_rate DESC").Find(&stats).Error; err != nil {
 		return nil, err
 	}
 	return stats, nil
@@ -69,7 +69,8 @@ func (s *Store) ComputeDailyMetrics(date time.Time) error {
 			COALESCE(AVG(duration_ms),0) as avg_dur
 		FROM run_results
 		WHERE test_case_id IS NOT NULL
-		  AND date(start_time) = date(?)
+		  AND NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=run_results.test_run_id)
+ AND date(start_time) = date(?)
 		GROUP BY test_case_id
 	`, day).Scan(&rows).Error
 	if err != nil {

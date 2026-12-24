@@ -79,7 +79,7 @@ func (s *Store) GetComponentHealth(startDate, endDate time.Time, folderID string
 			CASE WHEN COUNT(*) > 0 THEN CAST(SUM(CASE WHEN rr.status = 'PASS' THEN 1 ELSE 0 END) AS REAL) / COUNT(*) * 100 ELSE 0 END as passing_rate
 		FROM run_results rr
 		JOIN test_runs tr ON rr.test_run_id = tr.id
-		LEFT JOIN run_folders rf ON tr.run_folder_id = rf.id`)
+		LEFT JOIN run_folders rf ON tr.run_folder_id = rf.id`).Where("NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=tr.id)")
 
 	if !startDate.IsZero() {
 		q.Where("rr.start_time >= ?", startDate)
@@ -148,7 +148,7 @@ func (s *Store) GetTestCaseGrowth(startDate, endDate time.Time) ([]models.Growth
 func (s *Store) GetPassingRatePerFolder(startDate, endDate time.Time, folderID string, excludeSkipped bool) ([]models.PassingRatePerFolder, error) {
 	innerQ := newAnalyticsQuery(`
 		SELECT tr.run_folder_id, MAX(tr.created_at) as max_created
-		FROM test_runs tr`)
+		FROM test_runs tr`).Where("NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=tr.id)")
 
 	if !startDate.IsZero() {
 		innerQ.Where("tr.created_at >= ?", startDate)
@@ -176,6 +176,7 @@ func (s *Store) GetPassingRatePerFolder(startDate, endDate time.Time, folderID s
 		JOIN test_runs tr2 ON tr2.run_folder_id = lr.run_folder_id AND tr2.created_at = lr.max_created
 		JOIN run_results rr ON rr.test_run_id = tr2.id
 		LEFT JOIN run_folders rf ON lr.run_folder_id = rf.id
+ WHERE NOT EXISTS (SELECT 1 FROM property_receipts p WHERE p.run_id=tr2.id)
 		GROUP BY lr.run_folder_id
 	`
 
